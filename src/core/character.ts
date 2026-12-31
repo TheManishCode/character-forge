@@ -179,7 +179,7 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
       geom.dispose();
     }
   }
-  if (hair.cards) {
+  if (hair.cards && !options.cc0Head) {
     const geom = new THREE.BufferGeometry();
     geom.setAttribute('position', new THREE.BufferAttribute(hair.cards.positions, 3));
     geom.setAttribute('normal', new THREE.BufferAttribute(hair.cards.normals, 3));
