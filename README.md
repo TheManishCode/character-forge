@@ -4,7 +4,10 @@ A parametric 3D human character library that runs in the browser. A character is
 a small object of numbers, not a stored mesh: change a parameter and the body,
 face, hair and clothing are regenerated from scratch.
 
-- **Live demo:** https://themanishcode.github.io/character-forge/
+- **Live demo:** the single-file build, viewable through htmlpreview:
+  https://htmlpreview.github.io/?https://raw.githubusercontent.com/TheManishCode/character-forge/main/demo.html
+  (GitHub Pages is not serving this repository yet: the Pages URL returns 404,
+  and the deploy workflow has never produced a deployment.)
 - **Library source:** `src/core` (framework-free, no runtime dependencies except three.js)
 - **Demo:** `src/web` (vanilla TypeScript, no UI framework)
 
@@ -12,35 +15,38 @@ face, hair and clothing are regenerated from scratch.
 
 | Area | Coverage |
 | --- | --- |
-| Body | sex, stature 1.45–2.05 m, build, muscle, shoulder and hip width, limb and torso length, head scale |
-| Face | face width, jaw, chin, cheekbones, brow ridge, nose width/bridge/length, lips, eye size/spacing/tilt, ears, facial hair |
-| Skin | the ten Monk Skin Tone Scale swatches, plus a skin shader with sheen and a light clearcoat |
-| Hair | twelve styles (buzz to braids, cap-plus-strand-card) in eleven natural colours; currently switched off while the CC0 head is in use, since the old styles were grown on the procedural skull |
-| Clothing | tops, outer layers, bottoms and shoes as separate skinned meshes, with per-garment colours |
-| Rig | 22-bone standard humanoid hierarchy, four-influence skin weights, exported in the GLB |
+| Body | the MakeHuman CC0 mesh, driven by parameters: sex, stature 1.45–2.05 m, build, muscle, shoulder and hip width, limb and torso length, head scale |
+| Head and face | the same mesh, reshaped in code to measured proportions: cranium, brow, cheekbone, jaw and neck widths are set as fractions of head height and checked against a reference measurement table (`docs/humanoit-spec.md`) |
+| Skin | a pigment model, not a painted map: melanin and haemoglobin absorption over the visible spectrum, Kubelka-Munk dermis, precomputed to a 32x32x8 LUT and driven by the ten Monk tones |
+| Eyes | a 24 mm ball with an 11.7 mm iris, seated behind a lid opening cut from the body, with brows and lashes draped onto the surface |
+| Hair | MakeHuman's own hair proxies, cut to the skull: cap plus strand cards, keyed to the parameter set |
+| Base layer | a neutral shell 1.8 mm off the body surface, so the figure is never undressed |
+| Clothing | **not available on this body.** The procedural garments were cut around the old SDF body and are switched off; there is no t-shirt, trousers or shoes on the MakeHuman mesh yet |
+| Rig | 22-bone standard humanoid hierarchy, skin weights from MakeHuman's own `.mhw` file, exported in the GLB |
 | Animation | idle, walk, run, turn, sit, wave, nod, point, generated on the rig's bone names |
-| Export | binary GLB with skeleton, skin weights, eyes and every garment as its own node |
+| Export | binary GLB with skeleton, skin weights, eyes, hair and the base layer as their own nodes |
 
 ## How it works
 
-The body is a signed-distance field: ellipsoids, tapered capsules and round cones
-blended with a smooth minimum, sampled on a grid and converted to triangles with
-surface nets. Normals come from the field gradient. Skinning is inverse-distance
-weighting to the bone segments, four strongest bones, normalised.
+The character is a parameter object. The body it drives is the MakeHuman CC0
+mesh, cut, welded, re-seated and reshaped in code (`src/core/cc0Head.ts`): the
+lateral profile of the head, the eye openings, the brows, the lashes and the
+base layer are all computed from the parameters and from measurements, not
+stored as variants.
 
 Three consequences are worth knowing:
 
-1. **Clothes fit by construction.** A garment is the same body field pushed out
-   by a fabric thickness and cut to a region, so a t-shirt fits a 1.98 m body and
-   a 1.55 m body with no retopo step.
-2. **Nothing is baked.** There are no base meshes, textures, morph targets or
-   scanned assets in this repository. Every vertex is computed from the
-   parameters at load time.
-3. **The base is swappable.** `src/core/adapter.ts` defines `BaseProvider`. The
-   shipped base is `proceduralBase`; `GlbBaseProvider` maps the same parameter
-   object onto a rigged GLB whose morph targets follow the naming convention in
-   `MORPH_CONVENTION`. A licensed scanned base plugs in there and the customiser
-   does not change.
+1. **The mesh is CC0, the shaping is ours.** The base mesh ships in
+   `public/base/` under CC0 (see the licence section below). Everything done to
+   it - fitting, narrowing, cheek volume, eye apertures, brows, lashes, hair
+   cut, base layer, skin material - is generated here.
+2. **Nothing is authored by hand.** There are no sculpts, painted textures or
+   morph targets in this repository. Skin colour is computed from published
+   absorption data; the eye map is drawn to a canvas at load time.
+3. **The base is swappable in principle.** `src/core/adapter.ts` defines
+   `BaseProvider`, and `GlbBaseProvider` maps the same parameter object onto a
+   rigged GLB. The demo does not use that path today: it builds on the CC0 mesh
+   directly.
 
 ## The head base
 
@@ -58,8 +64,10 @@ application code is AGPL; none of it is used or linked here. Only the CC0 mesh
 data is used, copied unmodified to `public/base/makehuman-base.obj`.
 Source: https://github.com/makehumancommunity/makehuman
 
-The rest of the body, the hands, feet, clothing, hair and rig are ours, generated
-in this repository.
+The whole body is that mesh, hands and feet included. What is ours, generated in
+this repository, is everything done to it: the parameter-driven reshaping, the
+eye apertures and eyeballs, brows, lashes, the hair cut, the base layer, the
+pigment skin material, the rig, and the animations.
 
 ## What this is not
 
@@ -75,11 +83,13 @@ Known limits, stated plainly:
 
 - Hands have four fingers and a thumb with two segments each; nails and knuckle
   creases are absent.
-- The face is a fine field (roughly 3 mm voxels) so eyes, lips and nose read, but
-  it will not survive a close-up at 4K.
+- The head is a scanned-grade mesh, but it is reshaped by a lateral warp, so the
+  face holds up at a distance and not in a 4K close-up: the cheeks and temples
+  carry the marks of the warp.
 - Hair is card-based, not strand-based; there is no physics or cloth simulation.
-- The body and the head are two fields that overlap inside the neck. It is
-  invisible at normal viewing distances and it is not a seamless single surface.
+- The body mesh arrives fragmented into several hundred disconnected shells. It
+  renders smoothly, but anything that needs a watertight surface - measurement,
+  offsets, cloth - has to cope with the seams.
 - Rebuild cost is real: a full-quality character takes a second or two on a
   laptop. The demo builds a cheap draft while a slider is moving and a full
   quality mesh when it is released.
