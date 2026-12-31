@@ -284,16 +284,16 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
       // texture work.
       const hairTone = new THREE.Color(p.hairColor).multiplyScalar(0.55);
       const browMat = new THREE.MeshStandardMaterial({ color: hairTone, roughness: 0.72, metalness: 0 });
-      const browGeom = new THREE.TorusGeometry(eye.radius * 1.2, eye.radius * 0.15, 8, 28, Math.PI * 0.92);
+      const browGeom = new THREE.TorusGeometry(eye.radius * 1.15, eye.radius * 0.11, 8, 28, Math.PI * 0.88);
       const brow = new THREE.Mesh(browGeom, browMat);
       brow.name = eye.side > 0 ? 'brow-left' : 'brow-right';
-      brow.position.set(0, eye.radius * 1.28, eye.radius * 0.55);
+      brow.position.set(0, eye.radius * 1.12, eye.radius * 0.58);
       brow.scale.set(1, 0.62, 1);
       brow.rotation.z = Math.PI * 0.04;
       mesh.add(brow);
       disposables.push(browGeom, browMat);
       const lashMat = new THREE.MeshStandardMaterial({ color: hairTone.clone().multiplyScalar(0.5), roughness: 0.55, metalness: 0 });
-      const lashGeom = new THREE.TorusGeometry(eye.radius * 0.98, eye.radius * 0.05, 6, 26, Math.PI * 0.86);
+      const lashGeom = new THREE.TorusGeometry(eye.radius * 0.96, eye.radius * 0.032, 6, 26, Math.PI * 0.8);
       const lash = new THREE.Mesh(lashGeom, lashMat);
       lash.name = eye.side > 0 ? 'lashes-left' : 'lashes-right';
       lash.position.set(0, eye.radius * 0.12, eye.radius * 0.62);
