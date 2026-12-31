@@ -150,7 +150,7 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
     if (albedo) {
       skinMat.map = albedo;
       skinMat.color.set('#ffffff');
-      skinMat.roughness = 0.62;
+      skinMat.roughness = 0.72;
       disposables.push(albedo);
     }
     if (rough) {
@@ -301,6 +301,10 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
         });
         const mesh = new THREE.Mesh(eye.geometry, mat);
         mesh.name = 'eyeball';
+        // Seat the eyeball a touch proud of the socket and a little larger than
+        // the raw mesh: MakeHuman's lids close over it more than ours do.
+        mesh.scale.setScalar(1.05);
+        mesh.position.z = eye.radius * 0.12;
         root.add(mesh);
         meshes.push(mesh);
         disposables.push(eye.geometry, mat);
