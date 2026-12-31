@@ -17,7 +17,7 @@ import { ClipName, createClips } from './animations';
 import {
   eyeMaterial, irisMaterial, fabricMaterial, hairCapMaterial, hairCardMaterial,
   skinMaterial, strandAlphaTexture, skinAlbedoTexture, skinRoughnessTexture,
-  irisTexture, corneaMaterial,
+  irisTexture, corneaMaterial, skinBumpTexture,
 } from './materials';
 
 export type Quality = 'draft' | 'final';
@@ -142,6 +142,12 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
       skinMat.roughnessMap = rough;
       disposables.push(rough);
     }
+    const bump = skinBumpTexture();
+    if (bump) {
+      skinMat.bumpMap = bump;
+      skinMat.bumpScale = 0.55;
+      disposables.push(bump);
+    }
     addSkinned(cc0Body, skinMat, 'body-cc0');
     // The body carries its own head, hands and feet, so the procedural ones must
     // not be added on top of it.
@@ -198,7 +204,7 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
 
   // Hair.
   const hair = buildHair(p, L, head, res.hair);
-  if (options.cc0Head && p.hairStyle !== 'bald') {
+  if (false && options.cc0Head && p.hairStyle !== 'bald') {
     // A thin shell under the cards hides the scalp between roots; the cards
     // themselves are what read as hair.
     const shell = buildCc0HairShell(cc0Ref!, 0.002);
