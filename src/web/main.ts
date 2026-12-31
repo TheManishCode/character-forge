@@ -379,7 +379,10 @@ function rebuild(quality: Quality): void {
   }, delay);
   // Keep the base in step with the shape parameters; the shaped base is cached
   // per blend, so this is a no-op until the parameters actually change.
-  if (!shapedOnce) void shapedBase(params);
+  // Keep the base in step with the shape parameters on every rebuild, not just
+  // the first one. shapedBase caches per macrodetail blend, so a repeat is a
+  // lookup, and a character change is a real reshape.
+  void shapedBase(params);
   document.body.dataset.building = 'true';
 }
 
@@ -402,11 +405,23 @@ function patch(next: Partial<CharacterParams>, final = true): void {
  * Load one library character in full. It replaces the parameter set rather than
  * patching the current one, so the same id always gives the same person.
  */
-function useCharacter(id: string): string {
+/**
+ * Load a library character.
+ *
+ * `reshape` is the diagnostic switch. The shaped base - the macrodetails blend
+ * that gives the body its race, sex and mass - used to be computed once, at
+ * boot, and never again: `rebuild` only re-applied it while `shapedOnce` was
+ * false. So loading a character changed the cheap parameters (height, build,
+ * limb proportions) and the label, while the body and head stayed the first
+ * character's. Passing reshape: false reproduces that, so the two paths can be
+ * measured side by side instead of argued about.
+ */
+async function useCharacter(id: string, reshape = true): Promise<string> {
   const found = findCharacter(id);
   if (!found) return 'no character';
   activeCharacter = found.id;
   params = normaliseParams({ ...found.params, outfit: { ...found.params.outfit } });
+  if (reshape) await shapedBase(params);
   rebuild('final');
   subEl.textContent = describe();
   nameEl.textContent = found.name;
@@ -667,6 +682,68 @@ else document.body.dataset.building = 'true';
   still() { viewer.stopClip(); return 'still'; },
   /** Load one of the library characters by id, and say which. */
   use(id: string) { return useCharacter(id); },
+  /** Diagnostic: load a character without reshaping the base, the pre-fix path. */
+  useBase(id: string) { return useCharacter(id, false); },
+  /**
+   * Measure the body that is actually on screen, in metres, from its own
+   * vertices. Nothing here reads the parameters: the numbers come from the
+   * geometry, so they can contradict the sliders.
+   */
+  measure() {
+    if (!built) return null;
+    const L = built.landmarks;
+    let body: THREE.Mesh | null = null;
+    built.root.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh) return;
+      if (/body|skin/i.test(m.name) && !/garment|hair|eye|brow|lash|teeth|tongue/i.test(m.name)) body = m;
+    });
+    if (!body) return { error: 'no body mesh' };
+    const mesh = body as THREE.Mesh;
+    const pos = mesh.geometry.getAttribute('position') as THREE.BufferAttribute;
+    let yMin = Infinity;
+    let yMax = -Infinity;
+    let sum = 0;
+    const xs = new Float64Array(pos.count);
+    const ys = new Float64Array(pos.count);
+    const zs = new Float64Array(pos.count);
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const y = pos.getY(i);
+      const z = pos.getZ(i);
+      xs[i] = x; ys[i] = y; zs[i] = z;
+      if (y < yMin) yMin = y;
+      if (y > yMax) yMax = y;
+      sum += Math.abs(x) + Math.abs(y) + Math.abs(z);
+    }
+    const band = (centre: number, half: number) => {
+      let lo = Infinity;
+      let hi = -Infinity;
+      let n = 0;
+      for (let i = 0; i < pos.count; i++) {
+        if (ys[i] < centre - half || ys[i] > centre + half) continue;
+        if (xs[i] < lo) lo = xs[i];
+        if (xs[i] > hi) hi = xs[i];
+        n++;
+      }
+      return n ? +(hi - lo).toFixed(4) : null;
+    };
+    const headHeight = L.crownY - L.chinY;
+    return {
+      character: activeCharacter,
+      name: nameEl.textContent,
+      stature: +(yMax - yMin).toFixed(4),
+      verts: pos.count,
+      fingerprint: +sum.toFixed(2),
+      shoulderBreadth: band(L.shoulderY, 0.012),
+      hipBreadth: band(L.hipY, 0.012),
+      cheekSpan: band(L.chinY + headHeight * 0.45, 0.006),
+      headWidth: band(L.chinY + headHeight * 0.6, 0.008),
+      // What the macrodetails blend says it did for this character.
+      macrodetails: document.body.dataset.macrodetails ?? null,
+      params: { height: params.height, sex: params.sex, build: params.build, ancestry: params.ancestry },
+    };
+  },
   characters() { return CHARACTERS.map((c) => ({ id: c.id, name: c.name, differs: c.differs })); },
   build(quality: Quality = 'final') { rebuild(quality); return built?.stats; },
   view(angle: ViewAngle) { viewer.setView(angle); },
