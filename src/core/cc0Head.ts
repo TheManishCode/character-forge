@@ -92,9 +92,46 @@ export interface Cc0Head {
  */
 export function buildCc0BodyGeometry(parsed: ParsedObj, L: Landmarks): THREE.BufferGeometry {
   const base = normaliseBase(parsed, L.height);
+  const pos = base.positions;
+  const idx = base.indices;
+  // The asset ships helper shells alongside the body (hair planes, lashes, eye
+  // and teeth parts). Keep only the largest connected surface: that is the body.
+  const n = pos.length / 3;
+  const parent = new Int32Array(n);
+  for (let i = 0; i < n; i++) parent[i] = i;
+  const find = (i: number): number => {
+    while (parent[i] !== i) { parent[i] = parent[parent[i]]; i = parent[i]; }
+    return i;
+  };
+  for (let t = 0; t < idx.length; t += 3) {
+    const a = find(idx[t]), b = find(idx[t + 1]), c = find(idx[t + 2]);
+    if (a !== b) parent[b] = a;
+    const a2 = find(idx[t]), c2 = find(idx[t + 2]);
+    if (a2 !== c2) parent[c2] = a2;
+  }
+  const sizes = new Map<number, number>();
+  for (let i = 0; i < n; i++) {
+    const r = find(i);
+    sizes.set(r, (sizes.get(r) ?? 0) + 1);
+  }
+  let biggest = -1, biggestSize = 0;
+  for (const [root, size] of sizes) if (size > biggestSize) { biggest = root; biggestSize = size; }
+  const kept: number[] = [];
+  const remap = new Int32Array(n).fill(-1);
+  for (let i = 0; i < n; i++) {
+    if (find(i) !== biggest) continue;
+    remap[i] = kept.length / 3;
+    kept.push(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]);
+  }
+  const tris: number[] = [];
+  for (let t = 0; t < idx.length; t += 3) {
+    const a = remap[idx[t]], b = remap[idx[t + 1]], c = remap[idx[t + 2]];
+    if (a < 0 || b < 0 || c < 0) continue;
+    tris.push(a, b, c);
+  }
   const geom = new THREE.BufferGeometry();
-  geom.setAttribute('position', new THREE.BufferAttribute(new Float32Array(base.positions), 3));
-  geom.setIndex(new THREE.BufferAttribute(new Uint32Array(base.indices), 1));
+  geom.setAttribute('position', new THREE.BufferAttribute(new Float32Array(kept), 3));
+  geom.setIndex(new THREE.BufferAttribute(new Uint32Array(tris), 1));
   geom.computeVertexNormals();
   return geom;
 }
