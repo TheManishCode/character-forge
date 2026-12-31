@@ -284,13 +284,7 @@ export function buildCc0HairShell(
   const frontZ = maxZ;
   const backZ = minZ;
 
-  // The hairline: low at the nape, rising toward the brow, and lifted again at
-  // the temples so it curves instead of cutting straight across the forehead.
-  const hairlineAt = (x: number, z: number): number => {
-    const t = Math.max(0, Math.min(1, (z - backZ) / Math.max(1e-5, frontZ - backZ)));
-    const lateral = Math.min(1, Math.abs(x) / Math.max(1e-5, maxAbsX));
-    return minY + h * (0.30 + 0.44 * Math.pow(t, 1.7) + 0.07 * lateral * t * t);
-  };
+  const hairlineAt = makeHairline(minY, h, backZ, frontZ, maxAbsX);
 
   // Offset along the normal, tapered to a hair's width at the hairline, so the
   // rim meets the scalp instead of ending in a visible cut edge.
@@ -321,6 +315,155 @@ export function buildCc0HairShell(
   geom.setIndex(new THREE.BufferAttribute(new Uint32Array(tris), 1));
   geom.computeVertexNormals();
   return geom;
+}
+
+
+/**
+ * The hairline: low at the nape, rising toward the brow, and lifted again at the
+ * temples so it curves instead of cutting straight across the forehead. Shared
+ * by the shell and the strand cards so roots and shell meet at the same edge.
+ */
+function makeHairline(minY: number, h: number, backZ: number, frontZ: number, maxAbsX: number) {
+  return (x: number, z: number): number => {
+    const t = Math.max(0, Math.min(1, (z - backZ) / Math.max(1e-5, frontZ - backZ)));
+    const lateral = Math.min(1, Math.abs(x) / Math.max(1e-5, maxAbsX));
+    return minY + h * (0.30 + 0.44 * Math.pow(t, 1.7) + 0.07 * lateral * t * t);
+  };
+}
+
+interface CardStyle {
+  count: number;
+  length: number;
+  lift: number;
+  width: number;
+}
+
+const CARD_STYLES: Record<string, CardStyle> = {
+  buzz: { count: 2600, length: 0.020, lift: 0.003, width: 0.0016 },
+  'short-crop': { count: 4200, length: 0.042, lift: 0.006, width: 0.0018 },
+  'side-part': { count: 4600, length: 0.058, lift: 0.008, width: 0.0020 },
+  coils: { count: 5200, length: 0.046, lift: 0.011, width: 0.0024 },
+  long: { count: 5600, length: 0.105, lift: 0.010, width: 0.0022 },
+};
+
+/**
+ * Strand cards rooted on the real skull: each card starts at a scalp vertex,
+ * follows the surface tangent downward and outward, and lifts off as it falls.
+ * With the shell underneath it reads as hair rather than a cap.
+ */
+export function buildCc0HairCards(
+  head: Cc0Head,
+  hairColor: string,
+  styleId: string,
+): { positions: Float32Array; normals: Float32Array; uvs: Float32Array; colors: Float32Array; indices: Uint32Array } | null {
+  const style = CARD_STYLES[styleId] ?? CARD_STYLES['short-crop'];
+  const src = head.geometry;
+  const pos = src.getAttribute('position') as THREE.BufferAttribute;
+  const nrm = src.getAttribute('normal') as THREE.BufferAttribute;
+
+  let minY = Infinity, maxY = -Infinity, minZ = Infinity, maxZ = -Infinity, maxAbsX = 0;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    if (y < minY) minY = y;
+    if (y > maxY) maxY = y;
+    if (z < minZ) minZ = z;
+    if (z > maxZ) maxZ = z;
+    if (Math.abs(x) > maxAbsX) maxAbsX = Math.abs(x);
+  }
+  const h = maxY - minY;
+  const hairlineAt = makeHairline(minY, h, minZ, maxZ, maxAbsX);
+
+  const roots: number[] = [];
+  for (let i = 0; i < pos.count; i += 1) {
+    if (pos.getY(i) >= hairlineAt(pos.getX(i), pos.getZ(i))) roots.push(i);
+  }
+  if (roots.length < 40) return null;
+
+  let seed = 20240131;
+  const rnd = () => {
+    seed = (seed * 1664525 + 1013904223) % 4294967296;
+    return seed / 4294967296;
+  };
+
+  const base = new THREE.Color(hairColor);
+  const positions: number[] = [];
+  const normals: number[] = [];
+  const uvs: number[] = [];
+  const colors: number[] = [];
+  const indices: number[] = [];
+  const SEGMENTS = 5;
+
+  for (let c = 0; c < style.count; c++) {
+    const vi = roots[Math.floor(rnd() * roots.length)];
+    const px = pos.getX(vi), py = pos.getY(vi), pz = pos.getZ(vi);
+    let nx = nrm.getX(vi), ny = nrm.getY(vi), nz = nrm.getZ(vi);
+    const nl = Math.hypot(nx, ny, nz) || 1;
+    nx /= nl; ny /= nl; nz /= nl;
+
+    // Fall direction: straight down, flattened onto the scalp's tangent plane.
+    let dx = 0, dy = -1, dz = 0;
+    const dn = dx * nx + dy * ny + dz * nz;
+    dx -= nx * dn; dy -= ny * dn; dz -= nz * dn;
+    // Front strands sweep away from the centre line; everything drifts back a little.
+    dx += Math.sign(px) * 0.25 * Math.max(0, pz - 0) * 0;
+    const lateral = (px >= 0 ? 1 : -1) * 0.30 * Math.min(1, Math.abs(px) / Math.max(1e-5, maxAbsX));
+    dx += lateral;
+    dz -= 0.25;
+    const dl = Math.hypot(dx, dy, dz) || 1;
+    dx /= dl; dy /= dl; dz /= dl;
+
+    const length = style.length * (0.7 + 0.6 * rnd());
+    const width = style.width * (0.75 + 0.5 * rnd());
+    const jitter = (rnd() - 0.5) * 0.006;
+
+    const pts: [number, number, number][] = [];
+    for (let sIdx = 0; sIdx <= SEGMENTS; sIdx++) {
+      const t = sIdx / SEGMENTS;
+      const arc = length * t;
+      const lift = style.lift * Math.sin(Math.PI * Math.min(1, t * 0.95)) + 0.0015;
+      const fall = length * 0.55 * t * t;
+      pts.push([
+        px + nx * lift + dx * arc + jitter * t,
+        py + ny * lift + dy * arc - fall,
+        pz + nz * lift + dz * arc,
+      ]);
+    }
+
+    const shade = 0.78 + 0.44 * rnd();
+    const startIndex = positions.length / 3;
+    for (let sIdx = 0; sIdx <= SEGMENTS; sIdx++) {
+      const t = sIdx / SEGMENTS;
+      const a = pts[Math.max(0, sIdx - 1)];
+      const b = pts[Math.min(SEGMENTS, sIdx + 1)];
+      const tx = b[0] - a[0], ty = b[1] - a[1], tz = b[2] - a[2];
+      const tl = Math.hypot(tx, ty, tz) || 1;
+      let bx = (ty / tl) * nz - (tz / tl) * ny;
+      let by = (tz / tl) * nx - (tx / tl) * nz;
+      let bz = (tx / tl) * ny - (ty / tl) * nx;
+      const bl = Math.hypot(bx, by, bz) || 1;
+      bx /= bl; by /= bl; bz /= bl;
+      const w = width * (1 - t * 0.7) * 0.5;
+      const pt = pts[sIdx];
+      positions.push(pt[0] - bx * w, pt[1] - by * w, pt[2] - bz * w);
+      positions.push(pt[0] + bx * w, pt[1] + by * w, pt[2] + bz * w);
+      normals.push(nx, ny, nz, nx, ny, nz);
+      uvs.push(0, t, 1, t);
+      const r = base.r * shade, g = base.g * shade, bl2 = base.b * shade;
+      colors.push(r, g, bl2, r, g, bl2);
+      if (sIdx > 0) {
+        const a0 = startIndex + (sIdx - 1) * 2;
+        indices.push(a0, a0 + 1, a0 + 2, a0 + 1, a0 + 3, a0 + 2);
+      }
+    }
+  }
+
+  return {
+    positions: new Float32Array(positions),
+    normals: new Float32Array(normals),
+    uvs: new Float32Array(uvs),
+    colors: new Float32Array(colors),
+    indices: new Uint32Array(indices),
+  };
 }
 
 export const CC0_BASE_URL = '/base/makehuman-base.obj';
