@@ -407,6 +407,35 @@ export function baseLayerGeometry(body: THREE.BufferGeometry, L: Landmarks, thic
   const outPos = geometry.getAttribute('position') as THREE.BufferAttribute;
   const outNrm = geometry.getAttribute('normal') as THREE.BufferAttribute;
   const outUv = geometry.getAttribute('uv') as THREE.BufferAttribute | undefined;
+
+  // Smooth the cut line itself. The clip puts the boundary exactly on the
+  // crossing line, but that line is a height field sampled on a coarse mesh, so
+  // it inherits the mesh's own undulation: steps about one triangle wide. The
+  // boundary vertices are a closed loop, so smoothing along the loop turns the
+  // edge into the curve a neckline should be without moving it off the surface.
+  {
+    const neighbours = new Map<number, number[]>();
+    for (const [i, j] of boundary) {
+      if (!neighbours.has(i)) neighbours.set(i, []);
+      if (!neighbours.has(j)) neighbours.set(j, []);
+      neighbours.get(i)!.push(j);
+      neighbours.get(j)!.push(i);
+    }
+    const ys = new Map<number, number>();
+    for (const i of neighbours.keys()) ys.set(i, outPos.getY(i));
+    for (let pass = 0; pass < 40; pass++) {
+      const next = new Map<number, number>();
+      for (const [i, nb] of neighbours) {
+        if (!nb.length) { next.set(i, ys.get(i)!); continue; }
+        let sum = ys.get(i)!;
+        for (const j of nb) sum += ys.get(j)!;
+        next.set(i, sum / (nb.length + 1));
+      }
+      for (const [i, v] of next) ys.set(i, v);
+    }
+    for (const [i, y] of ys) outPos.setY(i, y);
+  }
+
   const positions: number[] = Array.from(outPos.array as Float32Array);
   const normals: number[] = Array.from(outNrm.array as Float32Array);
   const uvs: number[] = outUv ? Array.from(outUv.array as Float32Array) : [];
