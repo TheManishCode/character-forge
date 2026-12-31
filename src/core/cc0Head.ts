@@ -20,33 +20,65 @@ import { Landmarks } from './anatomy';
 
 export interface ParsedObj {
   positions: Float32Array;
+  /** Texture coordinates, one pair per position. Present on the MakeHuman base. */
+  uvs: Float32Array;
   indices: Uint32Array;
   vertexCount: number;
   triangleCount: number;
 }
 
-/** Minimal Wavefront parser: positions and faces, quads triangulated. */
+/**
+ * Minimal Wavefront parser: positions, texture coordinates and faces, quads
+ * triangulated. Vertices are split per (position, uv) pair, because one position
+ * can carry different texture coordinates on different faces.
+ */
 export function parseObj(text: string): ParsedObj {
+  const rawPositions: number[] = [];
+  const rawUvs: number[] = [];
   const positions: number[] = [];
+  const uvs: number[] = [];
   const indices: number[] = [];
+  const lookup = new Map<string, number>();
+  const vertex = (vKey: string, tKey: string): number => {
+    const key = vKey + '/' + tKey;
+    const hit = lookup.get(key);
+    if (hit !== undefined) return hit;
+    const vi = Number(vKey);
+    const v = vi > 0 ? vi - 1 : rawPositions.length / 3 + vi;
+    positions.push(rawPositions[v * 3], rawPositions[v * 3 + 1], rawPositions[v * 3 + 2]);
+    if (tKey.length > 0 && rawUvs.length > 0) {
+      const ti = Number(tKey);
+      const t = ti > 0 ? ti - 1 : rawUvs.length / 2 + ti;
+      uvs.push(rawUvs[t * 2], rawUvs[t * 2 + 1]);
+    } else {
+      uvs.push(0, 0);
+    }
+    const next = positions.length / 3 - 1;
+    lookup.set(key, next);
+    return next;
+  };
   const lines = text.split('\n');
   for (const raw of lines) {
     const line = raw.trim();
     if (line.length === 0 || line[0] === '#') continue;
     if (line.startsWith('v ')) {
       const parts = line.split(/\s+/);
-      positions.push(Number(parts[1]), Number(parts[2]), Number(parts[3]));
+      rawPositions.push(Number(parts[1]), Number(parts[2]), Number(parts[3]));
+    } else if (line.startsWith('vt ')) {
+      const parts = line.split(/\s+/);
+      rawUvs.push(Number(parts[1]), Number(parts[2]));
     } else if (line.startsWith('f ')) {
       const parts = line.slice(2).trim().split(/\s+/);
       const idx = parts.map((p) => {
-        const n = Number(p.split('/')[0]);
-        return n > 0 ? n - 1 : positions.length / 3 + n;
+        const [vKey, tKey = ''] = p.split('/');
+        return vertex(vKey, tKey);
       });
       for (let i = 1; i + 1 < idx.length; i++) indices.push(idx[0], idx[i], idx[i + 1]);
     }
   }
   return {
     positions: new Float32Array(positions),
+    uvs: new Float32Array(uvs),
     indices: new Uint32Array(indices),
     vertexCount: positions.length / 3,
     triangleCount: indices.length / 3,
@@ -72,7 +104,7 @@ export function normaliseBase(parsed: ParsedObj, heightMetres: number): ParsedOb
     out[i + 1] = (p[i + 1] - minY) * scale;
     out[i + 2] = p[i + 2] * scale;
   }
-  return { positions: out, indices: parsed.indices, vertexCount: parsed.vertexCount, triangleCount: parsed.triangleCount };
+  return { positions: out, uvs: parsed.uvs, indices: parsed.indices, vertexCount: parsed.vertexCount, triangleCount: parsed.triangleCount };
 }
 
 /**
@@ -152,11 +184,14 @@ export function buildCc0BodyGeometry(parsed: ParsedObj, L: Landmarks): THREE.Buf
   let biggest = -1, biggestSize = 0;
   for (const [root, size] of sizes) if (size > biggestSize) { biggest = root; biggestSize = size; }
   const kept: number[] = [];
+  const keptUv: number[] = [];
   const remap = new Int32Array(n).fill(-1);
+  const srcUv = base.uvs;
   for (let i = 0; i < n; i++) {
     if (find(i) !== biggest) continue;
     remap[i] = kept.length / 3;
     kept.push(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]);
+    keptUv.push(srcUv[i * 2] ?? 0, srcUv[i * 2 + 1] ?? 0);
   }
   const tris: number[] = [];
   for (let t = 0; t < idx.length; t += 3) {
@@ -166,6 +201,7 @@ export function buildCc0BodyGeometry(parsed: ParsedObj, L: Landmarks): THREE.Buf
   }
   const geom = new THREE.BufferGeometry();
   geom.setAttribute('position', new THREE.BufferAttribute(new Float32Array(kept), 3));
+  geom.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(keptUv), 2));
   geom.setIndex(new THREE.BufferAttribute(new Uint32Array(tris), 1));
   geom.computeVertexNormals();
   return geom;
