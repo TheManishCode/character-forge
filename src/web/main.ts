@@ -53,6 +53,10 @@ let built: BuiltCharacter | null = null;
  *  figure as the final one. */
 let buildCount = 0;
 let lastQuality: Quality | null = null;
+/** The macrodetails have been applied to the base at least once. Until they
+ *  have, the first build is the raw base and a second build follows, which is
+ *  what put two different meshes on one screen. */
+let shapedOnce = false;
 // The CC0 head base loads once, then every rebuild uses it.
 let cc0Head: ParsedObj | null = null;
 // MakeHuman's CC0 skin weights, loaded beside the base mesh.
@@ -191,7 +195,11 @@ async function loadCc0Base(): Promise<void> {
       } catch {
         document.body.dataset.weights = 'failed';
       }
-      rebuild('final');
+      // Shape the base before building, not after: applying the macrodetails
+      // used to trigger a second build, so the page showed one mesh and then
+      // replaced it, and a capture could land on either.
+      await shapedBase(params);
+      if (buildCount === 0) rebuild('final');
       return;
     } catch (err) {
       problems.push(`${String(err).slice(0, 60)} ${url.slice(0, 40)}`);
@@ -225,6 +233,7 @@ async function shapedBase(p: CharacterParams): Promise<void> {
   const key = JSON.stringify(axes);
   const cached = shapedCache.get(key);
   if (cached) {
+    shapedOnce = true;
     if (cc0Head !== cached) { cc0Head = cached; rebuild('final'); }
     return;
   }
@@ -272,6 +281,7 @@ async function shapedBase(p: CharacterParams): Promise<void> {
     .map((w) => `${w.name}:${w.weight.toFixed(2)}`)
     .join(',');
   cc0Head = shaped;
+  shapedOnce = true;
   rebuild('final');
   } catch (err) {
     document.body.dataset.macrodetails = `error: ${String(err).slice(0, 120)}`;
@@ -302,7 +312,7 @@ function rebuild(quality: Quality): void {
   }, delay);
   // Keep the base in step with the shape parameters; the shaped base is cached
   // per blend, so this is a no-op until the parameters actually change.
-  void shapedBase(params);
+  if (!shapedOnce) void shapedBase(params);
   document.body.dataset.building = 'true';
 }
 
