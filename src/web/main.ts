@@ -57,6 +57,8 @@ let lastQuality: Quality | null = null;
  *  have, the first build is the raw base and a second build follows, which is
  *  what put two different meshes on one screen. */
 let shapedOnce = false;
+/** True while blends are being loaded ahead of a click; no globals are touched then. */
+let prewarming = false;
 /**
  * One reshape per macrodetail blend, no matter how many callers ask at once.
  *
@@ -70,7 +72,6 @@ const shapedInFlight = new Map<string, Promise<void>>();
 let shapedFor = '';
 function ensureShaped(p: CharacterParams): Promise<void> {
   const key = JSON.stringify(axesFor(p));
-  if (shapedCache.has(key)) { shapedFor = key; return Promise.resolve(); }
   let running = shapedInFlight.get(key);
   if (!running) {
     // A reshape that never lands must not stop a character from loading: the
@@ -286,6 +287,7 @@ async function loadCc0Base(): Promise<void> {
       // replaced it, and a capture could land on either.
       await shapedBase(params);
       if (buildCount === 0) rebuild('final');
+      void prewarmCharacters();
       return;
     } catch (err) {
       problems.push(`${String(err).slice(0, 60)} ${url.slice(0, 40)}`);
@@ -298,6 +300,24 @@ async function loadCc0Base(): Promise<void> {
 const pageErrors: string[] = [];
 window.addEventListener('error', (e) => pageErrors.push(`error: ${String(e.message).slice(0, 160)}`));
 window.addEventListener('unhandledrejection', (e) => pageErrors.push(`rejection: ${String((e as PromiseRejectionEvent).reason).slice(0, 160)}`));
+/**
+ * Load every library character's blend before anyone clicks one.
+ *
+ * The reshape is a few hundred kilobytes of target files per blend, and doing it
+ * on the click meant the click waited on the network. Doing it once at boot, in
+ * the background, makes a switch arithmetic on a base that is already in memory.
+ */
+async function prewarmCharacters(): Promise<void> {
+  prewarming = true;
+  try {
+    for (const c of CHARACTERS) {
+      await ensureShaped(normaliseParams({ ...c.params }));
+    }
+  } finally {
+    prewarming = false;
+    document.body.dataset.prewarm = 'done';
+  }
+}
 void loadCc0Base();
 
 /** Which MakeHuman targets this character is made of. */
@@ -323,6 +343,7 @@ async function shapedBase(p: CharacterParams): Promise<void> {
   const key = JSON.stringify(axes);
   const cached = shapedCache.get(key);
   if (cached) {
+    if (prewarming) return;
     shapedOnce = true;
     if (cc0Head !== cached) { cc0Head = cached; rebuild('final'); }
     return;
@@ -383,6 +404,7 @@ async function shapedBase(p: CharacterParams): Promise<void> {
   document.body.dataset.macrodetails = [...wants, ...extras]
     .map((w) => `${w.name}:${w.weight.toFixed(2)}`)
     .join(',');
+  if (prewarming) return;
   cc0Head = shaped;
   shapedOnce = true;
   rebuild('final');
