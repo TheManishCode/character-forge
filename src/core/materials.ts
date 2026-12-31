@@ -12,9 +12,9 @@ export function skinMaterial(hex: string, vertexColors = false, scatter = false)
     color: colour,
     roughness: 0.44,
     metalness: 0,
-    clearcoat: 0.14,
-    clearcoatRoughness: 0.48,
-    sheen: 0.14,
+    clearcoat: 0.07,
+    clearcoatRoughness: 0.5,
+    sheen: 0.06,
     sheenRoughness: 0.9,
     sheenColor: new THREE.Color(hex).lerp(new THREE.Color('#ffd9c4'), 0.5),
     specularIntensity: 0.5,
@@ -30,7 +30,7 @@ export function skinMaterial(hex: string, vertexColors = false, scatter = false)
       shader.fragmentShader = shader.fragmentShader.replace(
         '#include <opaque_fragment>',
         `float scatterRim = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 2.4);
-         outgoingLight += vec3(0.62, 0.20, 0.14) * scatterRim * 0.30;
+         outgoingLight += vec3(0.62, 0.20, 0.14) * scatterRim * 0.13;
          #include <opaque_fragment>`,
       );
     };
@@ -210,9 +210,9 @@ export function skinAlbedoTexture(hex: string): THREE.Texture | null {
       const patch = mid(u * 22, v * 22);
       const grain = fine(u * 220, v * 220);
       const t = new THREE.Color().copy(base);
-      t.lerp(flush, Math.max(0, blotch - 0.55) * 0.12);
+      t.lerp(flush, Math.max(0, blotch - 0.55) * 0.2);
       t.lerp(cool, Math.max(0, 0.45 - patch) * 0.12);
-      const k = 0.975 + grain * 0.04 + (patch - 0.5) * 0.015;
+      const k = 0.955 + grain * 0.07 + (patch - 0.5) * 0.035;
       const i = (y * size + x) * 4;
       img.data[i] = Math.min(255, Math.round(t.r * 255 * k));
       img.data[i + 1] = Math.min(255, Math.round(t.g * 255 * k));
