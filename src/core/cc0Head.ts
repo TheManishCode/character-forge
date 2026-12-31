@@ -462,6 +462,72 @@ export function baseLayerGeometry(body: THREE.BufferGeometry, L: Landmarks, thic
     tris.push(i, ri, rj, i, rj, j);
   }
 
+  // The collar band. A cut edge on a single-sided shell reads as torn paper
+  // however smooth the line is, because it has no thickness and the surface has
+  // no inside. So the edge is covered rather than polished: a tube of real
+  // geometry is swept along the cut loop and the boundary sits inside it.
+  const loopAdj = new Map<number, number[]>();
+  for (const [i, j] of boundary) {
+    if (!loopAdj.has(i)) loopAdj.set(i, []);
+    if (!loopAdj.has(j)) loopAdj.set(j, []);
+    loopAdj.get(i)!.push(j);
+    loopAdj.get(j)!.push(i);
+  }
+  const loops: number[][] = [];
+  const walked = new Set<number>();
+  for (const start of loopAdj.keys()) {
+    if (walked.has(start)) continue;
+    const loop: number[] = [start];
+    walked.add(start);
+    let prev = -1;
+    let cur = start;
+    for (;;) {
+      const nb = loopAdj.get(cur)!.filter((k) => k !== prev);
+      const nxt = nb.find((k) => !walked.has(k));
+      if (nxt === undefined) break;
+      loop.push(nxt);
+      walked.add(nxt);
+      prev = cur;
+      cur = nxt;
+    }
+    if (loop.length >= 12) loops.push(loop);
+  }
+  const bandSource: number[] = [];
+  const bandRadius = 0.0035;
+  const bandSegments = 6;
+  for (const loop of loops) {
+    const ringStart: number[] = [];
+    for (let k = 0; k < loop.length; k++) {
+      const i = loop[k];
+      const iPrev = loop[(k - 1 + loop.length) % loop.length];
+      const iNext = loop[(k + 1) % loop.length];
+      const p = new THREE.Vector3(outPos.getX(i), outPos.getY(i), outPos.getZ(i));
+      const pPrev = new THREE.Vector3(outPos.getX(iPrev), outPos.getY(iPrev), outPos.getZ(iPrev));
+      const pNext = new THREE.Vector3(outPos.getX(iNext), outPos.getY(iNext), outPos.getZ(iNext));
+      const tangent = new THREE.Vector3().subVectors(pNext, pPrev).normalize();
+      const nv = new THREE.Vector3(outNrm.getX(i), outNrm.getY(i), outNrm.getZ(i)).normalize();
+      const binorm = new THREE.Vector3().crossVectors(tangent, nv).normalize();
+      ringStart.push(positions.length / 3);
+      for (let seg = 0; seg < bandSegments; seg++) {
+        const ang = (seg / bandSegments) * Math.PI * 2;
+        const dir = nv.clone().multiplyScalar(Math.cos(ang)).add(binorm.clone().multiplyScalar(Math.sin(ang)));
+        positions.push(p.x + dir.x * bandRadius, p.y + dir.y * bandRadius, p.z + dir.z * bandRadius);
+        normals.push(dir.x, dir.y, dir.z);
+        if (uvs.length) uvs.push(k / loop.length, seg / bandSegments);
+        bandSource.push(source[i] ?? 0);
+      }
+    }
+    for (let k = 0; k < loop.length; k++) {
+      const a0 = ringStart[k];
+      const a1 = ringStart[(k + 1) % loop.length];
+      for (let seg = 0; seg < bandSegments; seg++) {
+        const s0 = seg;
+        const s1 = (seg + 1) % bandSegments;
+        tris.push(a0 + s0, a1 + s0, a1 + s1, a0 + s0, a1 + s1, a0 + s1);
+      }
+    }
+  }
+
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
@@ -472,9 +538,10 @@ export function baseLayerGeometry(body: THREE.BufferGeometry, L: Landmarks, thic
   // against the body and sinks inside it, and the skin shows through in patches.
   const bodySource = body.userData.sourceVertex as Int32Array | undefined;
   if (bodySource) {
-    const src = new Int32Array(source.length + rimSource.length);
+    const src = new Int32Array(source.length + rimSource.length + bandSource.length);
     for (let i = 0; i < source.length; i++) src[i] = bodySource[source[i]] ?? 0;
     for (let i = 0; i < rimSource.length; i++) src[source.length + i] = bodySource[rimSource[i]] ?? 0;
+    for (let i = 0; i < bandSource.length; i++) src[source.length + rimSource.length + i] = bodySource[bandSource[i]] ?? 0;
     g.userData.sourceVertex = src;
   }
   return g;
