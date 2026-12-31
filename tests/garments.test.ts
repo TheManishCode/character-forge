@@ -18,7 +18,9 @@ function bodyField(cells = 56) {
 describe('clothing', () => {
   it('lists a garment per worn slot', () => {
     const specs = garmentSpecs(DEFAULT_PARAMS);
-    expect(specs.map((s) => s.slot)).toEqual(['top', 'bottom', 'shoes']);
+    // Trousers are built one leg per side, so 'bottom' appears twice.
+    expect(specs.map((s) => s.slot)).toEqual(['top', 'bottom', 'bottom', 'shoes']);
+    expect(specs.filter((s) => s.slot === 'bottom').map((s) => s.side).sort()).toEqual([-1, 1]);
   });
 
   it('adds an outer layer when one is selected', () => {
@@ -80,7 +82,7 @@ describe('hair', () => {
     expect(mesh.positions.length).toBeGreaterThan(600);
   });
 
-  it('keeps hair above the shoulders for long styles', () => {
+  it('keeps long hair above the waist, not draped past it', () => {
     const p = { ...DEFAULT_PARAMS, hairStyle: 'long-straight' as const };
     const L = computeLandmarks(p);
     const head = buildHead(p, L);
@@ -88,6 +90,7 @@ describe('hair', () => {
     const pos = hair.cards!.positions;
     let minY = Infinity;
     for (let i = 1; i < pos.length; i += 3) minY = Math.min(minY, pos[i]);
-    expect(minY).toBeGreaterThan(L.shoulderY - L.height * 0.12);
+    expect(minY).toBeGreaterThan(L.hipY);
+    expect(minY).toBeLessThan(L.shoulderY);
   });
 });
