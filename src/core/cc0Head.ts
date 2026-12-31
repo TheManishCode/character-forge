@@ -53,22 +53,23 @@ export function parseObj(text: string): ParsedObj {
 }
 
 /**
- * The MakeHuman base is Z-up with arms along Y and the figure standing on Z=0.
- * Convert to Y-up, feet on the ground, facing +Z, at the requested stature.
+ * The MakeHuman base stands along +Y with feet at its lowest Y. Normalise to
+ * metres with the feet on the ground at the requested stature.
  */
 export function normaliseBase(parsed: ParsedObj, heightMetres: number): ParsedObj {
   const p = parsed.positions;
-  let minZ = Infinity, maxZ = -Infinity;
-  for (let i = 2; i < p.length; i += 3) {
-    if (p[i] < minZ) minZ = p[i];
-    if (p[i] > maxZ) maxZ = p[i];
+  // The base stands along +Y with feet at the lowest Y and faces +Z.
+  let minY = Infinity, maxY = -Infinity;
+  for (let i = 1; i < p.length; i += 3) {
+    if (p[i] < minY) minY = p[i];
+    if (p[i] > maxY) maxY = p[i];
   }
-  const scale = heightMetres / (maxZ - minZ);
+  const scale = heightMetres / (maxY - minY);
   const out = new Float32Array(p.length);
   for (let i = 0; i < p.length; i += 3) {
-    out[i] = p[i + 1] * scale;          // left-right stays lateral
-    out[i + 1] = (p[i + 2] - minZ) * scale; // up
-    out[i + 2] = p[i] * scale;          // front-back
+    out[i] = p[i] * scale;
+    out[i + 1] = (p[i + 1] - minY) * scale;
+    out[i + 2] = p[i + 2] * scale;
   }
   return { positions: out, indices: parsed.indices, vertexCount: parsed.vertexCount, triangleCount: parsed.triangleCount };
 }
