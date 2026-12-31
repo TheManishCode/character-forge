@@ -168,10 +168,12 @@ export function eyeApertures(pos: Float32Array | number[], L: Landmarks): EyeApe
     maxX = Math.max(maxX, pos[i * 3]);
   }
   const width = Number.isFinite(minX) ? maxX - minX : headH * 0.62;
-  const eyeX = width * 0.21;
-  const radius = headH * 0.055;
-  const halfWidth = headH * 0.038;
-  const halfHeight = headH * 0.019;
+  // Measured off the asset's own eye shells, which ship as separate 72-vertex
+  // balls in the same file: centres at 0.171 of the head width, 14.5 mm radius.
+  const eyeX = width * 0.171;
+  const radius = headH * 0.062;
+  const halfWidth = radius * 0.84;
+  const halfHeight = headH * 0.0235;
   const squash = 0.72;
   return ([-1, 1] as const).map((side) => {
     const zs: number[] = [];
@@ -1011,4 +1013,85 @@ export function buildScalpCards(
     colours: new Float32Array(colours),
     indices: new Uint32Array(indices),
   };
+}
+
+/**
+ * A band of geometry lying on the face, found by casting onto the body mesh.
+ *
+ * The brows and lashes used to be torus arcs parked at a fixed offset in front
+ * of the eye. That reads as marker pen at any distance, because nothing ties
+ * them to the surface underneath. This walks a curve across the face, finds the
+ * skin under each sample and builds a ribbon a millimetre off it.
+ */
+function drapeBand(
+  body: THREE.BufferGeometry,
+  samples: number,
+  curve: (u: number) => [number, number],
+  thickness: (u: number) => number,
+  lift: number,
+): THREE.BufferGeometry {
+  const target = new THREE.Mesh(body);
+  const ray = new THREE.Raycaster();
+  const down = new THREE.Vector3(0, 0, -1);
+  const surfaceZ = (x: number, y: number): number => {
+    ray.set(new THREE.Vector3(x, y, 0.8), down);
+    const hit = ray.intersectObject(target, false)[0];
+    return hit ? hit.point.z : 0.14;
+  };
+  const pos: number[] = [];
+  const idx: number[] = [];
+  for (let i = 0; i <= samples; i++) {
+    const u = (i / samples) * 2 - 1;
+    const [x, y] = curve(u);
+    const z = surfaceZ(x, y) + lift;
+    const half = thickness(u) / 2;
+    // The band follows the local slope, so a brow on a curved ridge does not
+    // sink at its ends.
+    const zL = surfaceZ(x, y + half) + lift;
+    const zR = surfaceZ(x, y - half) + lift;
+    pos.push(x, y + half, Math.max(z, zL), x, y - half, Math.max(z, zR));
+    if (i > 0) {
+      const a = (i - 1) * 2;
+      idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));
+  g.setIndex(new THREE.BufferAttribute(new Uint32Array(idx), 1));
+  g.computeVertexNormals();
+  return g;
+}
+
+/** A brow above the lid opening, following the brow ridge. */
+export function buildBrowGeometry(body: THREE.BufferGeometry, ap: EyeAperture): THREE.BufferGeometry {
+  const cx = ap.centre[0];
+  const cy = ap.centre[1];
+  return drapeBand(
+    body,
+    22,
+    (u) => {
+      const x = cx + u * ap.halfWidth * 1.55;
+      const rise = ap.halfHeight * (2.6 + 1.1 * (1 - u * u));
+      return [x, cy + rise];
+    },
+    (u) => 0.0042 * (1 - 0.55 * u * u),
+    0.0006,
+  );
+}
+
+/** The lash line along the upper lid. */
+export function buildLashGeometry(body: THREE.BufferGeometry, ap: EyeAperture): THREE.BufferGeometry {
+  const cx = ap.centre[0];
+  const cy = ap.centre[1];
+  return drapeBand(
+    body,
+    20,
+    (u) => {
+      const x = cx + u * ap.halfWidth * 0.96;
+      const rise = ap.halfHeight * (0.92 + 0.10 * (1 - u * u));
+      return [x, cy + rise];
+    },
+    (u) => 0.0016 * (1 - 0.6 * u * u),
+    0.0009,
+  );
 }

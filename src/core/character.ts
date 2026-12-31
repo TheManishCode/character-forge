@@ -9,7 +9,7 @@ import { CharacterParams, normaliseParams, skinToneHex } from './params';
 import { Landmarks, bodyBlobs, bodyBounds, computeLandmarks } from './anatomy';
 import { HeadGeometry, buildHead } from './head';
 import { MhWeights, skinFromMhWeights } from './mhWeights';
-import { ParsedObj, normaliseBase, transformLike, fitProxy, ProxyFit, buildCc0BodyGeometry, buildCc0HairCards, buildCc0Head, buildCc0HairShell, eyeApertures, EyeAperture, buildScalpShell, buildScalpCards } from './cc0Head';
+import { ParsedObj, normaliseBase, transformLike, fitProxy, ProxyFit, buildCc0BodyGeometry, buildCc0HairCards, buildCc0Head, buildCc0HairShell, eyeApertures, EyeAperture, buildBrowGeometry, buildLashGeometry, buildScalpShell, buildScalpCards } from './cc0Head';
 import { buildFoot, buildHand, handJoints } from './limbs';
 import { garmentField, garmentSpecs } from './garments';
 import { buildHair } from './hair';
@@ -373,6 +373,20 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
         disposables.push(geom);
       }
       bone.add(root);
+    }
+    // Brows and lashes, draped on the face the mesh actually has.
+    if (cc0BodyGeom) {
+      const browTone = new THREE.Color(p.hairColor).multiplyScalar(0.55);
+      const browMat = new THREE.MeshStandardMaterial({ color: browTone, roughness: 0.78, metalness: 0, side: THREE.DoubleSide });
+      const lashMat = new THREE.MeshStandardMaterial({ color: browTone.clone().multiplyScalar(0.45), roughness: 0.6, metalness: 0, side: THREE.DoubleSide });
+      for (const ap of sockets) {
+        const browGeom = buildBrowGeometry(cc0BodyGeom, ap);
+        addSkinned(browGeom, browMat, ap.side > 0 ? 'brow-left' : 'brow-right', 'Head');
+        const lashGeom = buildLashGeometry(cc0BodyGeom, ap);
+        addSkinned(lashGeom, lashMat, ap.side > 0 ? 'lashes-left' : 'lashes-right', 'Head');
+        disposables.push(browGeom, lashGeom);
+      }
+      disposables.push(browMat, lashMat);
     }
   }
 
