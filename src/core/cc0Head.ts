@@ -493,10 +493,22 @@ export function baseLayerGeometry(body: THREE.BufferGeometry, L: Landmarks, thic
     if (loop.length >= 12) loops.push(loop);
   }
   const bandSource: number[] = [];
-  const bandRadius = 0.0035;
-  const bandSegments = 6;
+  // A rib: a strip with thickness that sits over the cut, 3 mm proud of it and
+  // 18 mm down onto the chest, so the boundary is inside the band rather than
+  // being the silhouette. Rails are top/bottom x outer/inner.
+  const bandOut = 0.003;
+  const bandIn = -0.001;
+  const bandUp = 0.003;
+  const bandDown = 0.018;
+  const pushVert = (v: THREE.Vector3, nx: number, ny: number, nz: number, u: number, w: number, srcIdx: number) => {
+    positions.push(v.x, v.y, v.z);
+    normals.push(nx, ny, nz);
+    if (uvs.length) uvs.push(u, w);
+    bandSource.push(srcIdx);
+    return positions.length / 3 - 1;
+  };
   for (const loop of loops) {
-    const ringStart: number[] = [];
+    const rail: number[][] = [[], [], [], []]; // 0 outer-top, 1 outer-bottom, 2 inner-top, 3 inner-bottom
     for (let k = 0; k < loop.length; k++) {
       const i = loop[k];
       const iPrev = loop[(k - 1 + loop.length) % loop.length];
@@ -506,25 +518,25 @@ export function baseLayerGeometry(body: THREE.BufferGeometry, L: Landmarks, thic
       const pNext = new THREE.Vector3(outPos.getX(iNext), outPos.getY(iNext), outPos.getZ(iNext));
       const tangent = new THREE.Vector3().subVectors(pNext, pPrev).normalize();
       const nv = new THREE.Vector3(outNrm.getX(i), outNrm.getY(i), outNrm.getZ(i)).normalize();
-      const binorm = new THREE.Vector3().crossVectors(tangent, nv).normalize();
-      ringStart.push(positions.length / 3);
-      for (let seg = 0; seg < bandSegments; seg++) {
-        const ang = (seg / bandSegments) * Math.PI * 2;
-        const dir = nv.clone().multiplyScalar(Math.cos(ang)).add(binorm.clone().multiplyScalar(Math.sin(ang)));
-        positions.push(p.x + dir.x * bandRadius, p.y + dir.y * bandRadius, p.z + dir.z * bandRadius);
-        normals.push(dir.x, dir.y, dir.z);
-        if (uvs.length) uvs.push(k / loop.length, seg / bandSegments);
-        bandSource.push(source[i] ?? 0);
-      }
+      const up = new THREE.Vector3().crossVectors(nv, tangent).normalize();
+      if (up.y < 0) up.negate();
+      const srcIdx = source[i] ?? 0;
+      const u = k / loop.length;
+      rail[0].push(pushVert(p.clone().addScaledVector(up, bandUp).addScaledVector(nv, bandOut), nv.x, nv.y, nv.z, u, 1, srcIdx));
+      rail[1].push(pushVert(p.clone().addScaledVector(up, -bandDown).addScaledVector(nv, bandOut), nv.x, nv.y, nv.z, u, 0, srcIdx));
+      rail[2].push(pushVert(p.clone().addScaledVector(up, bandUp).addScaledVector(nv, bandIn), -nv.x, -nv.y, -nv.z, u, 1, srcIdx));
+      rail[3].push(pushVert(p.clone().addScaledVector(up, -bandDown).addScaledVector(nv, bandIn), -nv.x, -nv.y, -nv.z, u, 0, srcIdx));
     }
+    const quad = (a: number, b: number, c: number, d: number) => {
+      tris.push(a, b, c, a, c, d);
+      tris.push(a, c, b, a, d, c);
+    };
     for (let k = 0; k < loop.length; k++) {
-      const a0 = ringStart[k];
-      const a1 = ringStart[(k + 1) % loop.length];
-      for (let seg = 0; seg < bandSegments; seg++) {
-        const s0 = seg;
-        const s1 = (seg + 1) % bandSegments;
-        tris.push(a0 + s0, a1 + s0, a1 + s1, a0 + s0, a1 + s1, a0 + s1);
-      }
+      const k1 = (k + 1) % loop.length;
+      quad(rail[0][k], rail[0][k1], rail[1][k1], rail[1][k]);       // outer face
+      quad(rail[2][k], rail[2][k1], rail[3][k1], rail[3][k]);       // inner face
+      quad(rail[0][k], rail[0][k1], rail[2][k1], rail[2][k]);       // top rim
+      quad(rail[1][k], rail[1][k1], rail[3][k1], rail[3][k]);       // bottom rim
     }
   }
 
