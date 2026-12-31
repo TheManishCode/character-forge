@@ -228,6 +228,45 @@ export function insideAperture(x: number, y: number, z: number, ap: EyeAperture)
   return (dx * dx) / (ap.halfWidth * ap.halfWidth) + (dy * dy) / (ap.halfHeight * ap.halfHeight) <= 1;
 }
 
+/**
+ * A plain base layer: the body's own surface pushed out along its normals and
+ * cut at the neck.
+ *
+ * It is not a designed garment. It exists so the figure is never undressed:
+ * a thin neutral shell that follows the body exactly, with no seams, no
+ * silhouette and nothing to get wrong. The real clothing is a separate problem
+ * and is not solved by this.
+ */
+export function baseLayerGeometry(body: THREE.BufferGeometry, L: Landmarks, thickness = 0.0018): THREE.BufferGeometry {
+  const src = body.getAttribute('position') as THREE.BufferAttribute;
+  const nrm = body.getAttribute('normal') as THREE.BufferAttribute;
+  const uv = body.getAttribute('uv') as THREE.BufferAttribute | undefined;
+  const idx = body.getIndex();
+  const g = new THREE.BufferGeometry();
+  if (!idx || !nrm) return g;
+  const n = src.count;
+  const pos = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    pos[i * 3] = src.getX(i) + nrm.getX(i) * thickness;
+    pos[i * 3 + 1] = src.getY(i) + nrm.getY(i) * thickness;
+    pos[i * 3 + 2] = src.getZ(i) + nrm.getZ(i) * thickness;
+  }
+  const yTop = L.chinY - L.headHeight * 0.03;
+  const kept: number[] = [];
+  for (let t = 0; t < idx.count; t += 3) {
+    const a = idx.getX(t), b = idx.getX(t + 1), c = idx.getX(t + 2);
+    const cy = (src.getY(a) + src.getY(b) + src.getY(c)) / 3;
+    if (cy > yTop) continue;
+    kept.push(a, b, c);
+  }
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('normal', nrm.clone());
+  if (uv) g.setAttribute('uv', uv.clone());
+  g.setIndex(kept);
+  g.userData.sourceVertex = body.userData.sourceVertex;
+  return g;
+}
+
 export function buildCc0BodyGeometry(parsed: ParsedObj, L: Landmarks): THREE.BufferGeometry {
   const base = normaliseBase(parsed, L.height);
   const pos = base.positions;
@@ -295,6 +334,20 @@ export function buildCc0BodyGeometry(parsed: ParsedObj, L: Landmarks): THREE.Buf
     }
   }
 
+  // Width of the head at eye level, before the warp: the cheek bump below is
+  // sized off it so it follows head size.
+  let headWidthAtEye = 0;
+  {
+    const eyeY0 = L.chinY + L.headHeight * 0.47;
+    let lo = Infinity, hi = -Infinity;
+    for (let i = 0; i < kept.length; i += 3) {
+      if (Math.abs(kept[i + 1] - eyeY0) > L.headHeight * 0.06) continue;
+      if (kept[i] < lo) lo = kept[i];
+      if (kept[i] > hi) hi = kept[i];
+    }
+    headWidthAtEye = Number.isFinite(lo) ? hi - lo : L.headHeight * 0.62;
+  }
+
   // Narrow the upper body to the reference proportions.
   //
   // The base mesh is broader than the reference figure: at 1750 mm it measures
@@ -317,12 +370,12 @@ export function buildCc0BodyGeometry(parsed: ParsedObj, L: Landmarks): THREE.Buf
     // cranium and at the cheekbones and keeps its temporal width, so the temple
     // knot is the widest of the three; the neck is not narrowed at all.
     const knots: [number, number][] = [
-      [crown, 0.92],
-      [chin + hh * 0.72, 0.92],
-      [chin + hh * 0.60, 0.99],
-      [chin + hh * 0.48, 0.905],
-      [chin + hh * 0.26, 0.94],
-      [chin, 0.97],
+      [crown, 1.015],
+      [chin + hh * 0.72, 0.998],
+      [chin + hh * 0.60, 1.072],
+      [chin + hh * 0.48, 0.82],
+      [chin + hh * 0.26, 0.92],
+      [chin, 0.95],
       [chin - hh * 0.06, 1.0],
       [shoulder, 0.93],
       [shoulder - 0.20, 1.0],
@@ -342,6 +395,26 @@ export function buildCc0BodyGeometry(parsed: ParsedObj, L: Landmarks): THREE.Buf
     };
     for (let i = 0; i < kept.length; i += 3) {
       kept[i] *= factorAt(kept[i + 1]);
+    }
+
+    // Cheek volume. Taking the width out of the cheekbone leaves the face
+    // hollow unless the soft tissue under it is put back: the mass in front of
+    // the masseter and under the zygomatic arch is what makes a cheek read as
+    // full, and it is depth, not width. A smooth bump, a couple of millimetres
+    // forward and a little outward, centred below the cheekbone.
+    const headHalf = headWidthAtEye / 2;
+    const cheekY = chin + hh * 0.33;
+    const ySigma = hh * 0.12;
+    const xSigma = headHalf * 0.34;
+    for (let i = 0; i < kept.length; i += 3) {
+      const x = kept[i], y = kept[i + 1], z = kept[i + 2];
+      if (z < L.headCentre[2] - headHalf * 0.15) continue;
+      const dy = (y - cheekY) / ySigma;
+      const dx = (Math.abs(x) - headHalf * 0.62) / xSigma;
+      const w = Math.exp(-(dy * dy) - (dx * dx));
+      if (w < 0.02) continue;
+      kept[i + 2] += 0.0032 * w;
+      kept[i] += Math.sign(x) * 0.0012 * w;
     }
   }
 

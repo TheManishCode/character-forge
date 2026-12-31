@@ -9,7 +9,7 @@ import { CharacterParams, normaliseParams, skinToneHex } from './params';
 import { Landmarks, bodyBlobs, bodyBounds, computeLandmarks } from './anatomy';
 import { HeadGeometry, buildHead } from './head';
 import { MhWeights, skinFromMhWeights } from './mhWeights';
-import { ParsedObj, normaliseBase, transformLike, fitProxy, ProxyFit, buildCc0BodyGeometry, buildCc0HairCards, buildCc0Head, buildCc0HairShell, eyeApertures, EyeAperture, buildBrowGeometry, buildLashGeometry, buildScalpShell, buildScalpCards } from './cc0Head';
+import { ParsedObj, normaliseBase, transformLike, fitProxy, ProxyFit, baseLayerGeometry, buildCc0BodyGeometry, buildCc0HairCards, buildCc0Head, buildCc0HairShell, eyeApertures, EyeAperture, buildBrowGeometry, buildLashGeometry, buildScalpShell, buildScalpCards } from './cc0Head';
 import { buildFoot, buildHand, handJoints } from './limbs';
 import { garmentField, garmentSpecs } from './garments';
 import { buildHair } from './hair';
@@ -187,6 +187,19 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
       disposables.push(bump);
     }
     addSkinned(cc0Body, bodyMat, 'body-cc0');
+    // A plain base layer, so the figure is never undressed. Thin, neutral, and
+    // deliberately shapeless: it is a floor, not a garment.
+    const layer = baseLayerGeometry(cc0Body, L);
+    if (layer.getIndex() && layer.getIndex()!.count > 0) {
+      const layerMat = new THREE.MeshStandardMaterial({
+        color: new THREE.Color('#4c525a'),
+        roughness: 0.92,
+        metalness: 0,
+        side: THREE.DoubleSide,
+      });
+      disposables.push(layerMat);
+      addSkinned(layer, layerMat, 'base-layer');
+    }
     // The body carries its own head, hands and feet, so the procedural ones must
     // not be added on top of it.
     cc0Eyes = eyeApertures(cc0Body.getAttribute('position').array as Float32Array, L);
