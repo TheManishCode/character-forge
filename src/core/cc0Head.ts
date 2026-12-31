@@ -14,6 +14,7 @@
  */
 
 import * as THREE from 'three';
+import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Vec3 } from './sdf';
 import { Landmarks } from './anatomy';
 
@@ -86,7 +87,7 @@ export function buildCc0Head(parsed: ParsedObj, L: Landmarks): { geometry: THREE
   // Cut at the base's own neck rather than our landmark: the two proportions
   // differ, and cutting on ours leaves only a sliver of chin. The neck overlap
   // in the body mesh hides the open edge.
-  const cut = L.height * 0.795;
+  const cut = L.height * 0.845;
   const keep = new Uint8Array(base.vertexCount);
   for (let i = 0; i < base.vertexCount; i++) keep[i] = p[i * 3 + 1] >= cut ? 1 : 0;
 
@@ -112,7 +113,7 @@ export function buildCc0Head(parsed: ParsedObj, L: Landmarks): { geometry: THREE
     minZ = Math.min(minZ, verts[i + 2]); maxZ = Math.max(maxZ, verts[i + 2]);
   }
   const sourceHeight = maxY - minY;
-  const scale = (L.headHeight * 1.06) / sourceHeight;
+  const scale = (L.headHeight * 0.98) / sourceHeight;
   const centreX = (minX + maxX) / 2;
   const centreZ = (minZ + maxZ) / 2;
   const targetZ = L.headCentre[2];
@@ -123,16 +124,19 @@ export function buildCc0Head(parsed: ParsedObj, L: Landmarks): { geometry: THREE
     verts[i + 2] = (verts[i + 2] - centreZ) * scale + targetZ;
   }
 
-  const geometry = new THREE.BufferGeometry();
+  let geometry: THREE.BufferGeometry = new THREE.BufferGeometry();
   const positions = new Float32Array(verts);
   geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   geometry.setIndex(new THREE.BufferAttribute(new Uint32Array(tris), 1));
+  // Weld duplicated OBJ vertices so the head shades smooth rather than faceted.
+  geometry = mergeVertices(geometry, 1e-4);
   geometry.computeVertexNormals();
 
+  const welded = geometry.getAttribute('position') as THREE.BufferAttribute;
   let nMinY = Infinity, nMaxY = -Infinity;
-  for (let i = 1; i < positions.length; i += 3) {
-    nMinY = Math.min(nMinY, positions[i]);
-    nMaxY = Math.max(nMaxY, positions[i]);
+  for (let i = 1; i < welded.count * 3; i += 3) {
+    nMinY = Math.min(nMinY, welded.array[i] as number);
+    nMaxY = Math.max(nMaxY, welded.array[i] as number);
   }
   return {
     geometry,
