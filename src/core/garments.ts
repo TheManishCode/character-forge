@@ -22,6 +22,13 @@ export interface GarmentSpec {
   side?: -1 | 1;
 }
 
+const ellipsoidSdf = (c: Vec3, r: Vec3) => (x: number, y: number, z: number) => {
+  const px = (x - c[0]) / r[0], py = (y - c[1]) / r[1], pz = (z - c[2]) / r[2];
+  const k0 = Math.hypot(px, py, pz);
+  const k1 = Math.hypot(px / r[0], py / r[1], pz / r[2]);
+  return k1 < 1e-9 ? -Math.min(r[0], r[1], r[2]) : (k0 * (k0 - 1)) / k1;
+};
+
 const capsuleSdf = (a: Vec3, b: Vec3, r: number) => {
   const bax = b[0] - a[0], bay = b[1] - a[1], baz = b[2] - a[2];
   const baba = bax * bax + bay * bay + baz * baz;
@@ -77,7 +84,10 @@ function regionMask(p: CharacterParams, L: Landmarks, spec: GarmentSpec): { sdf:
   if (spec.slot === 'top') {
     const hem = spec.id === 'tank' ? L.shoulderY - H * 0.045 : L.hipY - H * 0.02;
     const top = spec.id === 'tank' ? L.shoulderY + H * 0.055 : L.shoulderY + H * 0.03;
-    const torso = boxSdf([0, (hem + top) / 2, 0], [torsoHalf, (top - hem) / 2, depthHalf], H * 0.02);
+    // An ellipsoid rather than a box: a box's flat top puts a hard ledge across
+    // the shoulders, an ellipsoid domes and slopes like a shoulder should.
+    const ellipsoid = ellipsoidSdf([0, (hem + top) / 2, 0], [torsoHalf, (top - hem) / 2, depthHalf]);
+    const torso = (x: number, y: number, z: number) => Math.max(ellipsoid(x, y, z), hem - y);
     let mask = torso;
     if (spec.id === 'tshirt' || spec.id === 'shirt' || spec.id === 'hoodie') {
       const end = spec.id === 'tshirt' ? 0.34 : 1.0;
