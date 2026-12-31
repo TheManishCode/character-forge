@@ -117,18 +117,32 @@ function regionMask(p: CharacterParams, L: Landmarks, spec: GarmentSpec): { sdf:
     const half = L.hipHalf * 1.2;
     const hips = boxSdf([0, (top + L.crotchY) / 2, 0], [half, (top - L.crotchY) / 2, L.hipDepth * 1.1], H * 0.02);
     let mask: (x: number, y: number, z: number) => number = hips;
+    const legRadius = L.hipHalf * 0.60;
     for (const side of [-1, 1] as const) {
       const hip: Vec3 = [side * L.joints.LeftUpLeg[0], L.joints.LeftUpLeg[1], L.joints.LeftUpLeg[2]];
-      const knee: Vec3 = [side * L.joints.LeftLeg[0], L.joints.LeftLeg[1], side * 0 + L.joints.LeftLeg[2]];
+      const knee: Vec3 = [side * L.joints.LeftLeg[0], L.joints.LeftLeg[1], L.joints.LeftLeg[2]];
       const ankle: Vec3 = [side * L.joints.LeftFoot[0], L.joints.LeftFoot[1], L.joints.LeftFoot[2]];
-      const legEnd: Vec3 = spec.id === 'shorts'
+      // Thigh and calf are separate capsules so the trouser follows the calf
+      // mass instead of cutting a straight line past it.
+      const upperEnd: Vec3 = spec.id === 'shorts'
         ? [hip[0] + (knee[0] - hip[0]) * 0.45, hip[1] + (knee[1] - hip[1]) * 0.45, hip[2] + (knee[2] - hip[2]) * 0.45]
-        : [ankle[0], hem, ankle[2]];
-      const leg = capsuleSdf(hip, legEnd, L.hipHalf * 0.46);
-      const prev = mask;
-      mask = (x, y, z) => sminAll(prev(x, y, z), leg(x, y, z), H * 0.02);
+        : [knee[0], knee[1] + H * 0.01, knee[2]];
+      const thigh = capsuleSdf(hip, upperEnd, legRadius);
+      const prevA = mask;
+      mask = (x, y, z) => sminAll(prevA(x, y, z), thigh(x, y, z), H * 0.02);
+      if (spec.id !== 'shorts') {
+        const lower = capsuleSdf([knee[0], knee[1] + H * 0.01, knee[2]], [ankle[0], hem, ankle[2]], legRadius * 0.86);
+        const prevB = mask;
+        mask = (x, y, z) => sminAll(prevB(x, y, z), lower(x, y, z), H * 0.02);
+      }
     }
-    return { sdf: mask, bounds: { min: [-half * 1.5, hem - H * 0.03, -L.hipDepth * 1.6], max: [half * 1.5, top + H * 0.02, L.hipDepth * 1.6] } };
+    // Cut a gap between the legs below the crotch so trousers read as two legs
+    // instead of merging into a skirt where the capsules meet.
+    const gapTop = L.crotchY - H * 0.075;
+    const gap = boxSdf([0, (gapTop + hem) * 0.5, 0], [H * 0.006, (gapTop - hem) * 0.5, L.hipDepth * 0.34], H * 0.005);
+    const merged = mask;
+    const split = (x: number, y: number, z: number) => Math.max(merged(x, y, z), -gap(x, y, z));
+    return { sdf: split, bounds: { min: [-half * 1.5, hem - H * 0.03, -L.hipDepth * 1.6], max: [half * 1.5, top + H * 0.02, L.hipDepth * 1.6] } };
   }
 
   // Shoes are generated from the foot fields, not the body.
@@ -164,7 +178,7 @@ export function garmentField(p: CharacterParams, L: Landmarks, spec: GarmentSpec
       }
     }
     // Cut the shoe at the ankle so it reads as a shoe, not a cast.
-    const cutY = L.ankleY + L.height * (spec.id === 'boots' ? 0.085 : 0.022);
+    const cutY = L.ankleY + L.height * (spec.id === 'boots' ? 0.075 : 0.014);
     field.intersect((x, y, z) => y - cutY, region.bounds);
     // Open the sole flat.
     field.intersect((x, y, z) => -y, region.bounds);
@@ -195,7 +209,7 @@ export function garmentSpecs(p: CharacterParams): GarmentSpec[] {
     specs.push({ slot: 'bottom', id: o.bottom, color: o.bottomColor, thickness: 0.012 });
   }
   if (o.shoes !== 'none') {
-    specs.push({ slot: 'shoes', id: o.shoes, color: o.shoesColor, thickness: 0.014 });
+    specs.push({ slot: 'shoes', id: o.shoes, color: o.shoesColor, thickness: 0.010 });
   }
   return specs;
 }
