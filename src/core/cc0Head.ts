@@ -758,7 +758,7 @@ export function scalpMetrics(geom: THREE.BufferGeometry, L: Landmarks) {
   const hairlineAt = (x: number, z: number) => {
     const u = Math.max(0, Math.min(1, (z - backZ) / Math.max(1e-5, frontZ - backZ)));
     const lateral = Math.min(1, Math.abs(x) / Math.max(1e-5, maxAbsX));
-    return chinY + headH * (0.30 + 0.42 * Math.pow(u, 2.4) + 0.10 * lateral * lateral * u);
+    return chinY + headH * (0.34 + 0.40 * Math.pow(u, 2.4) + 0.09 * lateral * lateral * u);
   };
   const wobble = (x: number, z: number) => {
     const s = Math.sin(x * 311.7 + z * 197.3) * 43758.5453;
