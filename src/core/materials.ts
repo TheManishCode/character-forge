@@ -202,7 +202,18 @@ function valueNoise(seed: number): (x: number, y: number) => number {
   };
 }
 
-export function skinAlbedoTexture(hex: string): THREE.Texture | null {
+export function skinAlbedoTexture(
+  hex: string,
+  overlays?: {
+    face?: HTMLImageElement | null;
+    lips?: HTMLImageElement | null;
+    eyelids?: HTMLImageElement | null;
+    ears?: HTMLImageElement | null;
+    fingernails?: HTMLImageElement | null;
+    toenails?: HTMLImageElement | null;
+    insideMouth?: HTMLImageElement | null;
+  } | null,
+): THREE.Texture | null {
   if (typeof document === 'undefined') return null;
   const size = 1024;
   const canvas = document.createElement('canvas');
@@ -237,6 +248,27 @@ export function skinAlbedoTexture(hex: string): THREE.Texture | null {
     }
   }
   ctx.putImageData(img, 0, 0);
+  // The CC0 overlays are painted in this same UV layout, so they multiply
+  // straight over the base: face detail first, then lips and lids.
+  if (overlays) {
+    const layers: [HTMLImageElement | null | undefined, number][] = [
+      [overlays.face, 0.55],
+      [overlays.lips, 0.5],
+      [overlays.eyelids, 0.35],
+      [overlays.ears, 0.4],
+      [overlays.fingernails, 0.45],
+      [overlays.toenails, 0.45],
+      [overlays.insideMouth, 0.5],
+    ];
+    for (const [image, alpha] of layers) {
+      if (!image || !image.width) continue;
+      ctx.save();
+      ctx.globalCompositeOperation = 'multiply';
+      ctx.globalAlpha = alpha;
+      ctx.drawImage(image, 0, 0, size, size);
+      ctx.restore();
+    }
+  }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.RepeatWrapping;

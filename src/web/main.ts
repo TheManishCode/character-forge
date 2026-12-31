@@ -50,6 +50,16 @@ let cc0EyeTexture: THREE.Texture | null = null;
 let cc0Hair: { parsed: ParsedObj; texture: THREE.Texture | null; fit: ProxyFit | null } | null = null;
 // The CC0 subsurface map that drives the skin's backlight term.
 let cc0SssMap: THREE.Texture | null = null;
+type SkinOverlays = {
+  face: HTMLImageElement | null;
+  lips: HTMLImageElement | null;
+  eyelids: HTMLImageElement | null;
+  ears: HTMLImageElement | null;
+  fingernails: HTMLImageElement | null;
+  toenails: HTMLImageElement | null;
+  insideMouth: HTMLImageElement | null;
+};
+let cc0Overlays: SkinOverlays | null = null;
 
 const cc0Url = (import.meta.env.VITE_CC0_BASE as string | undefined) ?? `${import.meta.env.BASE_URL}base/makehuman-base.obj`;
 const cc0Fallbacks = [cc0Url];
@@ -81,12 +91,35 @@ async function loadCc0Base(): Promise<void> {
       } catch {
         document.body.dataset.sss = 'failed';
       }
+      try {
+        const root = cc0Url.replace(/makehuman-base\.obj$/, 'textures/');
+        const loadImg = async (name: string) => {
+          const img = new Image();
+          img.crossOrigin = 'anonymous';
+          img.src = `${root}${name}`;
+          await img.decode();
+          return img;
+        };
+        const safe = async (name: string) => { try { return await loadImg(name); } catch { return null; } };
+        cc0Overlays = {
+          face: await safe('mpfb_face.jpg'),
+          lips: await safe('mpfb_lips.jpg'),
+          eyelids: await safe('mpfb_eyelids.jpg'),
+          ears: await safe('mpfb_ears.jpg'),
+          fingernails: await safe('mpfb_fingernails.jpg'),
+          toenails: await safe('mpfb_toenails.jpg'),
+          insideMouth: await safe('mpfb_inside-mouth.jpg'),
+        };
+        document.body.dataset.overlays = 'loaded';
+      } catch {
+        document.body.dataset.overlays = 'failed';
+      }
       const eyeUrl = cc0Url.replace(/makehuman-base\.obj$/, 'makehuman-eyes-lowpoly.obj');
       try {
         const er = await fetch(eyeUrl);
         if (er.ok) {
           cc0Eyes = parseObj(await er.text());
-          const texUrl = cc0Url.replace(/makehuman-base\.obj$/, 'textures/eyes/brown_eye_02.png');
+          const texUrl = cc0Url.replace(/makehuman-base\.obj$/, 'makehuman-eye-iris-brown.png');
           cc0EyeTexture = await new THREE.TextureLoader().loadAsync(texUrl);
           cc0EyeTexture.colorSpace = THREE.SRGBColorSpace;
           cc0EyeTexture.anisotropy = 4;
@@ -223,7 +256,7 @@ function rebuild(quality: Quality): void {
   buildTimer = window.setTimeout(() => {
     buildTimer = null;
     const t0 = performance.now();
-    const next = buildCharacter(params, { quality, cc0Head, mhWeights, cc0Eyes, cc0EyeTexture, cc0Hair, cc0SssMap });
+    const next = buildCharacter(params, { quality, cc0Head, mhWeights, cc0Eyes, cc0EyeTexture, cc0Hair, cc0SssMap, cc0Overlays });
     built = next;
     viewer.setCharacter(next, true);
     readout.verts.textContent = `${next.stats.vertices.toLocaleString()} vertices`;

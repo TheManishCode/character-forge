@@ -51,6 +51,16 @@ export interface BuildOptions {
   cc0EyeTexture?: THREE.Texture | null;
   /** The CC0 subsurface map, sampled in the skin's backlight term. */
   cc0SssMap?: THREE.Texture | null;
+  /** CC0 face, lip and eyelid overlays, in the base mesh's UV layout. */
+  cc0Overlays?: {
+    face?: HTMLImageElement | null;
+    lips?: HTMLImageElement | null;
+    eyelids?: HTMLImageElement | null;
+    ears?: HTMLImageElement | null;
+    fingernails?: HTMLImageElement | null;
+    toenails?: HTMLImageElement | null;
+    insideMouth?: HTMLImageElement | null;
+  } | null;
   /** Off until the shell's triangle edge is replaced by a groomed hairline. */
   scalpShell?: boolean;
   /** MakeHuman's own CC0 skin weights, used for the body mesh when present. */
@@ -149,7 +159,7 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
     // gets real maps instead of one flat colour.
     const cc0Body = buildCc0BodyGeometry(options.cc0Head, L);
     cc0BodyGeom = cc0Body;
-    const albedo = skinAlbedoTexture(skinHex);
+    const albedo = skinAlbedoTexture(skinHex, options.cc0Overlays ?? null);
     const rough = skinRoughnessTexture();
     if (albedo) {
       skinMat.map = albedo;
