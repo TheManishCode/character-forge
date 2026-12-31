@@ -8,6 +8,7 @@ import { SDFField, Vec3, polygonize } from './sdf';
 import { CharacterParams, normaliseParams, skinToneHex } from './params';
 import { Landmarks, bodyBlobs, bodyBounds, computeLandmarks } from './anatomy';
 import { HeadGeometry, buildHead } from './head';
+import { MhWeights, skinFromMhWeights } from './mhWeights';
 import { ParsedObj, buildCc0BodyGeometry, buildCc0HairCards, buildCc0Head, buildCc0HairShell, eyeAnchorsFromBody, buildScalpShell } from './cc0Head';
 import { buildFoot, buildHand, handJoints } from './limbs';
 import { garmentField, garmentSpecs } from './garments';
@@ -45,6 +46,8 @@ export interface BuildOptions {
   cc0Head?: ParsedObj | null;
   /** Off until the shell's triangle edge is replaced by a groomed hairline. */
   scalpShell?: boolean;
+  /** MakeHuman's own CC0 skin weights, used for the body mesh when present. */
+  mhWeights?: MhWeights | null;
   /** Reuse the rig and landmarks from a previous build of the same parameters. */
   reuse?: Pick<BuiltCharacter, 'rig' | 'landmarks'> | null;
 }
@@ -95,7 +98,12 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
     rigidBone?: JointName,
   ): THREE.SkinnedMesh => {
     const count = geom.getAttribute('position').count;
-    if (rigidBone) {
+    const sourceVertex = geom.userData.sourceVertex as Int32Array | undefined;
+    if (!rigidBone && sourceVertex && options.mhWeights) {
+      const { skinIndices, skinWeights } = skinFromMhWeights(sourceVertex, options.mhWeights, rig, boneIndexOf);
+      geom.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(skinIndices, 4));
+      geom.setAttribute('skinWeight', new THREE.Float32BufferAttribute(skinWeights, 4));
+    } else if (rigidBone) {
       const bi = boneIndexOf(rigidBone);
       const idx = new Float32Array(count * 4);
       const wgt = new Float32Array(count * 4);
