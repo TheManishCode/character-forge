@@ -248,24 +248,47 @@ export function skinAlbedoTexture(
     }
   }
   ctx.putImageData(img, 0, 0);
-  // The CC0 overlays are painted in this same UV layout, so they multiply
-  // straight over the base: face detail first, then lips and lids.
+  // The CC0 overlay maps are silhouette masks: white line work on black, no
+  // colour of their own. Multiplying them over the skin turns it black, so
+  // each one is converted to an alpha mask and used to tint its own feature.
   if (overlays) {
-    const layers: [HTMLImageElement | null | undefined, number][] = [
-      [overlays.face, 0.55],
-      [overlays.lips, 0.5],
-      [overlays.eyelids, 0.35],
-      [overlays.ears, 0.4],
-      [overlays.fingernails, 0.45],
-      [overlays.toenails, 0.45],
-      [overlays.insideMouth, 0.5],
+    const layers: [HTMLImageElement | null | undefined, string, number][] = [
+      [overlays.face, '#7d6a5e', 0.18],
+      [overlays.lips, '#8d4a4c', 0.42],
+      [overlays.eyelids, '#6f5b52', 0.3],
+      [overlays.ears, '#9a6a5e', 0.24],
+      [overlays.fingernails, '#dcbcae', 0.55],
+      [overlays.toenails, '#d2b1a3', 0.5],
+      [overlays.insideMouth, '#54262a', 0.6],
     ];
-    for (const [image, alpha] of layers) {
+    for (const [image, tint, strength] of layers) {
       if (!image || !image.width) continue;
+      const tmp = document.createElement('canvas');
+      tmp.width = size;
+      tmp.height = size;
+      const tctx = tmp.getContext('2d');
+      if (!tctx) continue;
+      tctx.drawImage(image, 0, 0, size, size);
+      try {
+        const data = tctx.getImageData(0, 0, size, size);
+        const px = data.data;
+        const c = new THREE.Color(tint);
+        const cr = c.r * 255, cg = c.g * 255, cb = c.b * 255;
+        for (let i = 0; i < px.length; i += 4) {
+          const l = (px[i] * 0.299 + px[i + 1] * 0.587 + px[i + 2] * 0.114) / 255;
+          const a = Math.max(0, Math.min(1, (l - 0.12) / 0.55));
+          px[i] = cr;
+          px[i + 1] = cg;
+          px[i + 2] = cb;
+          px[i + 3] = a * 255;
+        }
+        tctx.putImageData(data, 0, 0);
+      } catch {
+        continue;
+      }
       ctx.save();
-      ctx.globalCompositeOperation = 'multiply';
-      ctx.globalAlpha = alpha;
-      ctx.drawImage(image, 0, 0, size, size);
+      ctx.globalAlpha = strength;
+      ctx.drawImage(tmp, 0, 0);
       ctx.restore();
     }
   }

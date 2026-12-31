@@ -33,9 +33,9 @@ States: `open` not attempted, `wip` attempted and not yet judged, `better` a jud
 | K042 | Hair | Anisotropy along the strand | High | open | | |
 | K050 | Hair | Hair shadow on the face | High | open | | |
 | K051 | Face and head | Asymmetry | High | open | | |
-| K052 | Face and head | Eyelid geometry | High | open | | |
-| K053 | Face and head | Lip seal | High | open | | |
-| K055 | Face and head | Ear thickness and helix | High | open | | |
+| K052 | Face and head | Eyelid geometry | High | partial | Eyelid mask darkens the crease; lid geometry still uncut | |
+| K053 | Face and head | Lip seal | High | partial | MPFB2 lip mask tints the lip body; no seam or corner modelling yet | |
+| K055 | Face and head | Ear thickness and helix | High | partial | Ear mask adds shading only; helix is still the base mesh shape | |
 | K056 | Face and head | Age cues | High | open | | |
 | K057 | Face and head | Micro-expression | High | open | | |
 | K059 | Face and head | Blink timing and rate | High | open | | |
