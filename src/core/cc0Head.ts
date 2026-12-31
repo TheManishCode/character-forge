@@ -87,7 +87,7 @@ export function buildCc0Head(parsed: ParsedObj, L: Landmarks): { geometry: THREE
   // Cut at the base's own neck rather than our landmark: the two proportions
   // differ, and cutting on ours leaves only a sliver of chin. The neck overlap
   // in the body mesh hides the open edge.
-  const cut = L.height * 0.885;
+  const cut = L.height * 0.868;
   const keep = new Uint8Array(base.vertexCount);
   for (let i = 0; i < base.vertexCount; i++) keep[i] = p[i * 3 + 1] >= cut ? 1 : 0;
 
@@ -113,7 +113,7 @@ export function buildCc0Head(parsed: ParsedObj, L: Landmarks): { geometry: THREE
     minZ = Math.min(minZ, verts[i + 2]); maxZ = Math.max(maxZ, verts[i + 2]);
   }
   const sourceHeight = maxY - minY;
-  const scale = (L.headHeight * 0.98) / sourceHeight;
+  const scale = (L.headHeight * 0.93) / sourceHeight;
   const centreX = (minX + maxX) / 2;
   const centreZ = (minZ + maxZ) / 2;
   const targetZ = L.headCentre[2];
@@ -130,6 +130,8 @@ export function buildCc0Head(parsed: ParsedObj, L: Landmarks): { geometry: THREE
   geometry.setIndex(new THREE.BufferAttribute(new Uint32Array(tris), 1));
   // Weld duplicated OBJ vertices so the head shades smooth rather than faceted.
   geometry = mergeVertices(geometry, 1e-4);
+  geometry = loopSubdivide(geometry, 2);
+  geometry = mergeVertices(geometry, 1e-5);
   geometry.computeVertexNormals();
 
   const welded = geometry.getAttribute('position') as THREE.BufferAttribute;
@@ -142,6 +144,48 @@ export function buildCc0Head(parsed: ParsedObj, L: Landmarks): { geometry: THREE
     geometry,
     bounds: { min: [-0.12, nMinY, targetZ - 0.14], max: [0.12, nMaxY, targetZ + 0.14] },
   };
+}
+
+
+/**
+ * Loop subdivision. The MakeHuman head is only ~2,400 vertices once cut, which
+ * reads as faceted at half a metre; two rounds of Loop smoothing gives a skull
+ * that shades like skin instead of like a low-poly prop.
+ */
+function loopSubdivide(geometry: THREE.BufferGeometry, iterations: number): THREE.BufferGeometry {
+  let pos = Array.from(geometry.getAttribute('position').array as Float32Array);
+  let idx = Array.from(geometry.getIndex()!.array as ArrayLike<number>);
+
+  for (let it = 0; it < iterations; it++) {
+    const vCount = pos.length / 3;
+    const edgeMap = new Map<string, number>();
+    const edgeVerts: number[] = [];
+    const newPos: number[] = pos.slice();
+    const faces: number[] = [];
+    const edgeOf = (a: number, b: number): number => {
+      const key = a < b ? `${a}_${b}` : `${b}_${a}`;
+      let id = edgeMap.get(key);
+      if (id === undefined) {
+        id = vCount + edgeVerts.length / 3;
+        edgeMap.set(key, id);
+        edgeVerts.push((pos[a * 3] + pos[b * 3]) / 2, (pos[a * 3 + 1] + pos[b * 3 + 1]) / 2, (pos[a * 3 + 2] + pos[b * 3 + 2]) / 2);
+      }
+      return id;
+    };
+    for (let t = 0; t < idx.length; t += 3) {
+      const a = idx[t], b = idx[t + 1], c = idx[t + 2];
+      const ab = edgeOf(a, b), bc = edgeOf(b, c), ca = edgeOf(c, a);
+      // 1 -> 4 split: three corner triangles and the centre triangle.
+      faces.push(a, ab, ca, ab, b, bc, ca, bc, c, ab, bc, ca);
+    }
+    pos = newPos.concat(edgeVerts);
+    idx = faces;
+  }
+
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));
+  g.setIndex(new THREE.BufferAttribute(new Uint32Array(idx), 1));
+  return g;
 }
 
 export const CC0_BASE_URL = '/base/makehuman-base.obj';
