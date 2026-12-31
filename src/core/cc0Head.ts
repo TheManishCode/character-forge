@@ -255,4 +255,60 @@ function loopSubdivide(geometry: THREE.BufferGeometry, iterations: number): THRE
   return g;
 }
 
+
+/**
+ * A hair shell grown from the CC0 head itself: the skull surface pushed out
+ * along its normals and cut to a hairline that runs high at the brow, drops
+ * over the temples and sits low at the nape. It is a shell, not strands, and
+ * the README says so, but it follows the real skull instead of a procedural one.
+ */
+export function buildCc0HairShell(
+  head: Cc0Head,
+  thickness: number,
+): THREE.BufferGeometry | null {
+  const src = head.geometry;
+  const pos = src.getAttribute('position') as THREE.BufferAttribute;
+  const nrm = src.getAttribute('normal') as THREE.BufferAttribute;
+  const index = src.getIndex()!;
+
+  let minY = Infinity, maxY = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  for (let i = 0; i < pos.count; i++) {
+    minY = Math.min(minY, pos.getY(i));
+    maxY = Math.max(maxY, pos.getY(i));
+    minZ = Math.min(minZ, pos.getZ(i));
+    maxZ = Math.max(maxZ, pos.getZ(i));
+  }
+  const h = maxY - minY;
+  const frontZ = maxZ;
+  const backZ = minZ;
+
+  const hairlineAt = (x: number, z: number): number => {
+    const t = Math.max(0, Math.min(1, (z - backZ) / Math.max(1e-5, frontZ - backZ)));
+    // 0 at the nape, 1 at the brow.
+    return minY + h * (0.34 + 0.46 * Math.pow(t, 1.6));
+  };
+
+  const verts = new Float32Array(pos.count * 3);
+  for (let i = 0; i < pos.count; i++) {
+    verts[i * 3] = pos.getX(i) + nrm.getX(i) * thickness;
+    verts[i * 3 + 1] = pos.getY(i) + nrm.getY(i) * thickness;
+    verts[i * 3 + 2] = pos.getZ(i) + nrm.getZ(i) * thickness;
+  }
+
+  const tris: number[] = [];
+  const idx = index.array as ArrayLike<number>;
+  for (let t = 0; t < idx.length; t += 3) {
+    const a = idx[t], b = idx[t + 1], c = idx[t + 2];
+    const keep = [a, b, c].every((v) => pos.getY(v) >= hairlineAt(pos.getX(v), pos.getZ(v)));
+    if (keep) tris.push(a, b, c);
+  }
+  if (tris.length < 30) return null;
+
+  const geom = new THREE.BufferGeometry();
+  geom.setAttribute('position', new THREE.BufferAttribute(verts, 3));
+  geom.setIndex(new THREE.BufferAttribute(new Uint32Array(tris), 1));
+  geom.computeVertexNormals();
+  return geom;
+}
+
 export const CC0_BASE_URL = '/base/makehuman-base.obj';
