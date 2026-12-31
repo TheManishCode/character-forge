@@ -8,7 +8,7 @@ import { SDFField, Vec3, polygonize } from './sdf';
 import { CharacterParams, normaliseParams, skinToneHex } from './params';
 import { Landmarks, bodyBlobs, bodyBounds, computeLandmarks } from './anatomy';
 import { HeadGeometry, buildHead } from './head';
-import { ParsedObj, buildCc0Head } from './cc0Head';
+import { ParsedObj, buildCc0Head, buildCc0HairShell } from './cc0Head';
 import { buildFoot, buildHand, handJoints } from './limbs';
 import { garmentField, garmentSpecs } from './garments';
 import { buildHair } from './hair';
@@ -80,6 +80,7 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
   const skeleton = new THREE.Skeleton(bones);
   const disposables: (THREE.BufferGeometry | THREE.Material | THREE.Texture)[] = [];
   let cc0Eyes: { centre: Vec3; radius: number; side: -1 | 1 }[] | null = null;
+  let cc0Ref: ReturnType<typeof buildCc0Head> | null = null;
   const meshes: THREE.Mesh[] = [];
 
   const skinHex = skinToneHex(p.skinTone);
@@ -130,9 +131,10 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
   const headField = new SDFField(head.bounds.min, head.bounds.max, res.head);
   for (const blob of head.blobs) headField.add(blob);
   if (options.cc0Head) {
-    const cc0 = buildCc0Head(options.cc0Head, L);
-    addSkinned(cc0.geometry, skinMaterial(skinHex, false), 'head-cc0');
-    cc0Eyes = cc0.eyes;
+    const built = buildCc0Head(options.cc0Head, L);
+    cc0Ref = built;
+    addSkinned(built.geometry, skinMaterial(skinHex, false), 'head-cc0');
+    cc0Eyes = built.eyes;
   } else {
     const headGeom = geometryFromField(headField, 1);
     const headMat = skinMaterial(skinHex, true);
@@ -173,6 +175,10 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
 
   // Hair.
   const hair = buildHair(p, L, head, res.hair);
+  if (options.cc0Head && p.hairStyle !== 'bald') {
+    const shell = buildCc0HairShell(cc0Ref!, p.hairStyle === 'buzz' ? 0.005 : 0.014);
+    if (shell) addSkinned(shell, hairCapMaterial(p.hairColor), 'hair-shell', 'Head');
+  }
   if (hair.cap && !options.cc0Head) {
     const geom = geometryFromField(hair.cap.field, 1);
     if (geom.getAttribute('position').count > 0) {
