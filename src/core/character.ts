@@ -9,7 +9,7 @@ import { CharacterParams, normaliseParams, skinToneHex } from './params';
 import { Landmarks, bodyBlobs, bodyBounds, computeLandmarks } from './anatomy';
 import { HeadGeometry, buildHead } from './head';
 import { MhWeights, skinFromMhWeights } from './mhWeights';
-import { ParsedObj, buildCc0BodyGeometry, buildCc0HairCards, buildCc0Head, buildCc0HairShell, eyeAnchorsFromBody, buildScalpShell, buildScalpCards } from './cc0Head';
+import { ParsedObj, buildCc0BodyGeometry, buildCc0Eyes, buildCc0HairCards, buildCc0Head, buildCc0HairShell, eyeAnchorsFromBody, buildScalpShell, buildScalpCards } from './cc0Head';
 import { buildFoot, buildHand, handJoints } from './limbs';
 import { garmentField, garmentSpecs } from './garments';
 import { buildHair } from './hair';
@@ -44,6 +44,9 @@ export interface BuildOptions {
   quality?: Quality;
   /** Optional CC0 head mesh; when present it replaces the procedural head. */
   cc0Head?: ParsedObj | null;
+  /** MakeHuman's own eyeball mesh and its sclera/iris texture. */
+  cc0Eyes?: ParsedObj | null;
+  cc0EyeTexture?: THREE.Texture | null;
   /** Off until the shell's triangle edge is replaced by a groomed hairline. */
   scalpShell?: boolean;
   /** MakeHuman's own CC0 skin weights, used for the body mesh when present. */
@@ -275,30 +278,54 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
     if (irisMap) { irisMat.map = irisMap; irisMat.color.set('#ffffff'); disposables.push(irisMap); }
     const corneaMat = corneaMaterial();
     disposables.push(eyeMat, irisMat, corneaMat);
-    for (const eye of cc0Eyes ?? head.eyes) {
+    // MakeHuman's own eyeballs when the asset is loaded; a sphere with a disc
+    // iris when it is not.
+    const realEyes = options.cc0Eyes && options.cc0EyeTexture
+      ? buildCc0Eyes(options.cc0Eyes, options.cc0Head, L)
+      : [];
+    const sockets: { side: -1 | 1; centre: Vec3; radius: number; geometry?: THREE.BufferGeometry }[] =
+      realEyes.length > 0 ? realEyes : (cc0Eyes ?? head.eyes);
+    for (const eye of sockets) {
       const bone = rig.bones.Head;
-      const geom = new THREE.SphereGeometry(eye.radius, 28, 20);
-      const mesh = new THREE.Mesh(geom, eyeMat);
       const world = bone.getWorldPosition(new THREE.Vector3());
-      mesh.position.set(eye.centre[0] - world.x, eye.centre[1] - world.y, eye.centre[2] - world.z);
-      mesh.name = eye.side > 0 ? 'eye-left' : 'eye-right';
-      mesh.scale.set(1, 0.78, 0.92);
-      // The iris is a separate disc sitting just proud of the sclera and facing
-      // forward, so it stays round and centred instead of sliding off a sphere map.
-      const irisGeom = new THREE.CircleGeometry(eye.radius * 0.56, 40);
-      const irisMesh = new THREE.Mesh(irisGeom, irisMat);
-      irisMesh.position.set(0, 0, eye.radius * 1.01);
-      irisMesh.scale.set(1, 1 / 0.78, 1);
-      irisMesh.name = eye.side > 0 ? 'iris-left' : 'iris-right';
-      mesh.add(irisMesh);
-      disposables.push(irisGeom);
-      // A clear cornea over the iris: its own surface catches the soft box as a
-      // specular dot, which is the catchlight that makes an eye look wet.
-      const corneaGeom = new THREE.SphereGeometry(eye.radius * 1.045, 28, 20);
-      const cornea = new THREE.Mesh(corneaGeom, corneaMat);
-      cornea.name = eye.side > 0 ? 'cornea-left' : 'cornea-right';
-      mesh.add(cornea);
-      disposables.push(corneaGeom);
+      const root = new THREE.Object3D();
+      root.name = eye.side > 0 ? 'eye-left' : 'eye-right';
+      root.position.set(eye.centre[0] - world.x, eye.centre[1] - world.y, eye.centre[2] - world.z);
+
+      if (eye.geometry && options.cc0EyeTexture) {
+        const mat = new THREE.MeshStandardMaterial({
+          map: options.cc0EyeTexture,
+          roughness: 0.16,
+          metalness: 0,
+          envMapIntensity: 0.9,
+        });
+        const mesh = new THREE.Mesh(eye.geometry, mat);
+        mesh.name = 'eyeball';
+        root.add(mesh);
+        meshes.push(mesh);
+        disposables.push(eye.geometry, mat);
+      } else {
+        const geom = new THREE.SphereGeometry(eye.radius, 28, 20);
+        const mesh = new THREE.Mesh(geom, eyeMat);
+        mesh.scale.set(1, 0.78, 0.92);
+        // The iris is a separate disc sitting just proud of the sclera and
+        // facing forward, so it stays round instead of sliding off a sphere map.
+        const irisGeom = new THREE.CircleGeometry(eye.radius * 0.56, 40);
+        const irisMesh = new THREE.Mesh(irisGeom, irisMat);
+        irisMesh.position.set(0, 0, eye.radius * 1.01);
+        irisMesh.scale.set(1, 1 / 0.78, 1);
+        irisMesh.name = 'iris';
+        mesh.add(irisMesh);
+        disposables.push(irisGeom);
+        const corneaGeom = new THREE.SphereGeometry(eye.radius * 1.045, 28, 20);
+        const cornea = new THREE.Mesh(corneaGeom, corneaMat);
+        cornea.name = 'cornea';
+        mesh.add(cornea);
+        disposables.push(corneaGeom);
+        root.add(mesh);
+        disposables.push(geom);
+      }
+
       // Brow and lashes. A bare lid over a bare socket is the single biggest
       // reason a head reads as a mannequin, so these go on before any more
       // texture work.
@@ -310,7 +337,7 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
       brow.position.set(0, eye.radius * 1.12, eye.radius * 0.58);
       brow.scale.set(1, 0.62, 1);
       brow.rotation.z = Math.PI * 0.04;
-      mesh.add(brow);
+      root.add(brow);
       disposables.push(browGeom, browMat);
       const lashMat = new THREE.MeshStandardMaterial({ color: hairTone.clone().multiplyScalar(0.5), roughness: 0.55, metalness: 0 });
       const lashGeom = new THREE.TorusGeometry(eye.radius * 0.96, eye.radius * 0.032, 6, 26, Math.PI * 0.8);
@@ -318,11 +345,10 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
       lash.name = eye.side > 0 ? 'lashes-left' : 'lashes-right';
       lash.position.set(0, eye.radius * 0.12, eye.radius * 0.62);
       lash.scale.set(1, 0.92, 1);
-      mesh.add(lash);
+      root.add(lash);
       disposables.push(lashGeom, lashMat);
-      bone.add(mesh);
-      meshes.push(mesh);
-      disposables.push(geom);
+
+      bone.add(root);
     }
   }
 
