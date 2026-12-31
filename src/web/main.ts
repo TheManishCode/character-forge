@@ -621,6 +621,8 @@ else document.body.dataset.building = 'true';
       buildCount,
       verts: built?.stats.vertices ?? 0,
       tris: built?.stats.triangles ?? 0,
+      pushMoved: built?.stats.pushMoved ?? 0,
+      pushMaxMm: built?.stats.pushMax ?? 0,
       clip: viewer.activeClip() ?? null,
       camera: viewer.cameraState(),
     };

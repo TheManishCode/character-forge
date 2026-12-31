@@ -38,7 +38,7 @@ export interface BuiltCharacter {
   landmarks: Landmarks;
   params: CharacterParams;
   clips: Record<ClipName, THREE.AnimationClip>;
-  stats: { vertices: number; triangles: number; ms: number };
+  stats: { vertices: number; triangles: number; ms: number; pushMoved?: number; pushMax?: number };
   dispose(): void;
 }
 
@@ -156,6 +156,8 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
   };
 
   // Body.
+  let pushMoved = 0;
+  let pushMax = 0;
   let cc0BodyGeom: THREE.BufferGeometry | null = null;
   const bounds = bodyBounds(p, L);
   const bodyField = new SDFField(bounds.min, bounds.max, res.body);
@@ -272,7 +274,7 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
    * is fitting against the surface that is actually drawn, which is what the
    * patches of skin through the cloth have always been.
    */
-  const pushOutsideBody = (g: THREE.BufferGeometry, body: THREE.BufferGeometry, minGap: number): void => {
+  const pushOutsideBody = (g: THREE.BufferGeometry, body: THREE.BufferGeometry, minGap: number): { moved: number; max: number } => {
     const gp = g.getAttribute('position') as THREE.BufferAttribute;
     const gn = g.getAttribute('normal') as THREE.BufferAttribute;
     const bp = body.getAttribute('position') as THREE.BufferAttribute;
@@ -284,6 +286,8 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
       const bucket = grid.get(k);
       if (bucket) bucket.push(i); else grid.set(k, [i]);
     }
+    let moved = 0;
+    let max = 0;
     for (let v = 0; v < gp.count; v++) {
       const x = gp.getX(v), y = gp.getY(v), z = gp.getZ(v);
       let nearest = -1;
@@ -309,8 +313,11 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
       if (dist >= minGap) continue;
       const push = minGap - dist;
       gp.setXYZ(v, x + gn.getX(v) * push, y + gn.getY(v) * push, z + gn.getZ(v) * push);
+      moved += 1;
+      if (push > max) max = push;
     }
     gp.needsUpdate = true;
+    return { moved, max };
   };
 
   // Head.
@@ -389,7 +396,7 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
       }
       gp.needsUpdate = true;
     }
-    if (cc0BodyGeom) pushOutsideBody(g, cc0BodyGeom, 0.006);
+    if (cc0BodyGeom) { const p = pushOutsideBody(g, cc0BodyGeom, 0.006); pushMoved += p.moved; pushMax = Math.max(pushMax, p.max); }
     if (fit && !options.noGarmentSkin) {
       const total = g.getAttribute('position').count;
       const src = new Int32Array(total);
@@ -446,7 +453,7 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
       }
       gp.needsUpdate = true;
     }
-    if (cc0BodyGeom) pushOutsideBody(g, cc0BodyGeom, 0.006);
+    if (cc0BodyGeom) { const p = pushOutsideBody(g, cc0BodyGeom, 0.006); pushMoved += p.moved; pushMax = Math.max(pushMax, p.max); }
     if (fit && !options.noGarmentSkin) {
       const total = g.getAttribute('position').count;
       const src = new Int32Array(total);
@@ -649,7 +656,7 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
     landmarks: L,
     params: p,
     clips,
-    stats: { vertices, triangles: Math.round(triangles), ms: Math.round(performance.now() - t0) },
+    stats: { vertices, triangles: Math.round(triangles), ms: Math.round(performance.now() - t0), pushMoved, pushMax: +(pushMax * 1000).toFixed(2) },
     dispose() {
       for (const d of disposables) d.dispose();
       root.traverse((o) => {
