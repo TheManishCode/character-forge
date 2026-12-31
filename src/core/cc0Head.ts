@@ -1015,7 +1015,7 @@ interface CardStyle {
 
 const CARD_STYLES: Record<string, CardStyle> = {
   buzz: { count: 6500, length: 0.012, lift: 0.002, width: 0.0026 },
-  'short-crop': { count: 22000, length: 0.034, lift: 0.008, width: 0.0034 },
+  'short-crop': { count: 22000, length: 0.018, lift: 0.006, width: 0.0034 },
   'side-part': { count: 11000, length: 0.036, lift: 0.006, width: 0.0032 },
   coils: { count: 8000, length: 0.030, lift: 0.008, width: 0.0040 },
   long: { count: 9000, length: 0.062, lift: 0.006, width: 0.0034 },
@@ -1538,7 +1538,10 @@ export function buildScalpCards(
       const sideness = Math.min(1, Math.abs(px) / Math.max(1e-5, maxAbsX));
       // At the front edge the length is varied hard rather than uniformly cut, so
       // the boundary is ragged instead of a line.
-      const len = style.length * (0.45 + 1.3 * rnd()) * (1 - frontness * (0.30 + 0.65 * rnd())) * (1 - 0.25 * sideness);
+      // A short crop is a couple of centimetres sitting close to the skull, tapering
+      // above the ear. At forty-odd millimetres the sides reached the jaw, which is
+      // a bob, and no hairline work fixes a length that is wrong for the style.
+      const len = style.length * (0.55 + 0.9 * rnd()) * (1 - frontness * (0.25 + 0.5 * rnd())) * (1 - 0.45 * sideness);
       const width = style.width * (0.7 + 0.6 * rnd());
       const shade = 0.72 + 0.5 * rnd();
       const r = base.r * shade, g = base.g * shade, b = base.b * shade;

@@ -341,7 +341,7 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
           const lateral = Math.min(1, Math.abs(x) / Math.max(1e-5, hh * 0.42));
           const frontness = Math.max(0, Math.min(1, z / Math.max(1e-5, hh * 0.32)));
           const temple = Math.exp(-Math.pow((lateral - 0.62) / 0.16, 2)) * frontness;
-          return hh * 0.045 + hh * 0.085 * temple;
+          return hh * 0.045 + hh * 0.085 * temple + hh * 0.05 * lateral;
         })
       : null;
     if (cap) {
