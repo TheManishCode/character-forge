@@ -28,10 +28,10 @@ export function skinMaterial(hex: string, vertexColors = false, scatter = false)
     // says so.
     mat.onBeforeCompile = (shader) => {
       shader.fragmentShader = shader.fragmentShader.replace(
-        '#include <lights_fragment_end>',
-        `#include <lights_fragment_end>
-         float scatterRim = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 2.4);
-         outgoingLight += vec3(0.62, 0.20, 0.14) * scatterRim * 0.30;`,
+        '#include <opaque_fragment>',
+        `float scatterRim = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 2.4);
+         outgoingLight += vec3(0.62, 0.20, 0.14) * scatterRim * 0.30;
+         #include <opaque_fragment>`,
       );
     };
     mat.customProgramCacheKey = () => 'skin-scatter';
