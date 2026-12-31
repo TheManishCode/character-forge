@@ -254,7 +254,10 @@ export function baseLayerGeometry(body: THREE.BufferGeometry, L: Landmarks, thic
   // The cut runs up to the chin, so the whole neck is covered and the ragged
   // triangle edge hides under the jaw instead of crossing the neck or the tops
   // of the shoulders.
-  const yTop = L.chinY + L.headHeight * 0.01;
+  // The cut runs along the collarbone, where the surface is wide and convex, so
+  // the hem has a long clean line to follow. Cutting at the jaw put the edge
+  // where the mesh is densest and most broken, which is why the teeth showed.
+  const yTop = L.shoulderY + 0.015;
   const kept: number[] = [];
   // A triangle is kept only when all three of its vertices are below the cut.
   // Cutting on the centroid leaves triangles that straddle the line, and the
