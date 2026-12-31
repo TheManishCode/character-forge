@@ -116,7 +116,7 @@ export function buildCc0Head(parsed: ParsedObj, L: Landmarks): { geometry: THREE
   const sourceWidth = maxX - minX;
   // Fit on width rather than height: the base's skull is wider than our
   // procedural one, and fitting height alone made it read as an oversized head.
-  const scale = Math.min((L.headHeight * 0.98) / sourceHeight, (L.headHeight * 0.74) / sourceWidth);
+  const scale = Math.min((L.headHeight * 0.98) / sourceHeight, (L.headHeight * 0.64) / sourceWidth);
   const centreX = (minX + maxX) / 2;
   const centreZ = (minZ + maxZ) / 2;
   const targetZ = L.headCentre[2];
