@@ -86,8 +86,15 @@ function regionMask(p: CharacterParams, L: Landmarks, spec: GarmentSpec): { sdf:
         const b = armPoint(side, end);
         const sleeve = capsuleSdf(a, b, sleeveR);
         const prev = mask;
-        mask = (x, y, z) => sminAll(prev(x, y, z), sleeve(x, y, z), H * 0.02);
+        mask = (x, y, z) => sminAll(prev(x, y, z), sleeve(x, y, z), H * 0.035);
       }
+    }
+    if (spec.id === 'tshirt' || spec.id === 'shirt' || spec.id === 'hoodie') {
+      // Round the shoulder line: without this the sleeve capsules break above the
+      // torso's flat top and leave a step at the deltoid.
+      const yoke = capsuleSdf(armPoint(-1, 0), armPoint(1, 0), sleeveR * 0.95);
+      const prevYoke = mask;
+      mask = (x, y, z) => sminAll(prevYoke(x, y, z), yoke(x, y, z), H * 0.03);
     }
     return { sdf: mask, bounds: { min: [-torsoHalf * 1.4, hem - H * 0.03, -depthHalf * 1.4], max: [torsoHalf * 1.4, top + H * 0.04, depthHalf * 1.4] } };
   }
