@@ -263,9 +263,22 @@ async function shapedBase(p: CharacterParams): Promise<void> {
     return;
   }
   const wants = [...raceSexAgeWeights(axes), ...muscleWeightWeights(axes)];
+  // Head shape from the pack's own head targets, chosen per character, never
+  // globally. The reference character is one petite woman, so her cheek and jaw
+  // calibrate the female heads only; the male heads come from the male targets,
+  // which sit wider at the jaw as they should.
+  const headTargetName = (() => {
+    const male = axes.gender >= 0.5;
+    const a = p.ancestry;
+    if (a === 'west-african' || a === 'east-african') return male ? 'african_male_head' : 'african_female_head';
+    if (a === 'south-asian' || a === 'east-asian' || a === 'southeast-asian' || a === 'pacific') return male ? 'asian_male_head' : 'asian_female_head';
+    return male ? 'caucasian_male_head' : 'caucasian_female_head';
+  })();
   // Mass and shoulder shape are separate targets in the human pack: the
   // macrodetails set the frame, these put a man's mass on it.
-  const extras: { name: string; weight: number; url: string }[] = [];
+  const extras: { name: string; weight: number; url: string }[] = [
+    { name: headTargetName, weight: 1, url: `${humanTargetsRoot}head_shape_human/${headTargetName}.target` },
+  ];
   if (axes.gender > 0.01) {
     // male_body_v1 leaves a step where its region ends, so the shoulder shape
     // carries the mass instead.

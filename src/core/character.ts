@@ -289,9 +289,13 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
       }
       g.userData.sourceVertex = src;
     }
+    // The kit's diffuse maps are near-white cloth, so two garments in it read as
+    // one long white tube. The outfit colour tints the map instead of replacing
+    // it, which keeps the cloth texture and gives the shirt and the trousers
+    // different colours.
     const mat = new THREE.MeshStandardMaterial({
       map: texture,
-      color: texture ? new THREE.Color('#ffffff') : new THREE.Color('#b8bcc4'),
+      color: new THREE.Color(p.outfit.topColor ?? '#3f4a56'),
       roughness: 0.92,
       metalness: 0,
       side: THREE.DoubleSide,
@@ -338,7 +342,7 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
     }
     const mat = new THREE.MeshStandardMaterial({
       map: texture,
-      color: texture ? new THREE.Color('#ffffff') : new THREE.Color('#6b7280'),
+      color: new THREE.Color(p.outfit.bottomColor ?? '#2a3038'),
       roughness: 0.95,
       metalness: 0,
       side: THREE.DoubleSide,
