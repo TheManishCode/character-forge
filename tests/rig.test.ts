@@ -2,7 +2,19 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { DEFAULT_PARAMS } from '../src/core/params';
 import { computeLandmarks } from '../src/core/anatomy';
-import { JOINT_ORDER, buildRig, computeSkin } from '../src/core/skeleton';
+import { BASE_JOINTS, FACE_JOINTS, FINGER_JOINTS, JOINT_ORDER, buildRig, computeSkin } from '../src/core/skeleton';
+import { handJoints } from '../src/core/limbs';
+import { buildHead } from '../src/core/head';
+
+function fullExtras() {
+  const L = computeLandmarks(DEFAULT_PARAMS);
+  const head = buildHead(DEFAULT_PARAMS, L);
+  const extra: Record<string, [number, number, number]> = { ...head.joints };
+  for (const side of [-1, 1] as const) {
+    for (const joint of handJoints(DEFAULT_PARAMS, L, side)) extra[joint.name] = joint.pos;
+  }
+  return { L, extra };
+}
 import { createClips, CLIP_LIST } from '../src/core/animations';
 
 describe('rig', () => {
@@ -14,7 +26,31 @@ describe('rig', () => {
     expect(rig.bones.Head.parent?.name).toBe('Neck');
     expect(rig.bones.LeftHand.parent?.name).toBe('LeftForeArm');
     expect(rig.bones.RightFoot.parent?.name).toBe('RightLeg');
+    expect(Object.keys(rig.bones).sort()).toEqual([...BASE_JOINTS].sort());
+  });
+
+  it('adds three joints per finger on both hands and a face chain', () => {
+    const { L, extra } = fullExtras();
+    const rig = buildRig(L, extra);
+    expect(FINGER_JOINTS).toHaveLength(30);
+    expect(FACE_JOINTS).toHaveLength(11);
     expect(Object.keys(rig.bones).sort()).toEqual([...JOINT_ORDER].sort());
+    expect(rig.bones.LeftHandIndex3.parent?.name).toBe('LeftHandIndex2');
+    expect(rig.bones.LeftHandIndex2.parent?.name).toBe('LeftHandIndex1');
+    expect(rig.bones.LeftHandIndex1.parent?.name).toBe('LeftHand');
+    expect(rig.bones.RightHandThumb1.parent?.name).toBe('RightHand');
+    expect(rig.bones.Jaw.parent?.name).toBe('Head');
+    expect(rig.bones.LeftEye.parent?.name).toBe('Head');
+    for (const side of ['Left', 'Right']) {
+      for (const finger of ['Thumb', 'Index', 'Middle', 'Ring', 'Pinky']) {
+        const name = `${side}Hand${finger}3`;
+        const bone = rig.bones[name];
+        expect(bone).toBeDefined();
+        const world = bone.getWorldPosition(new THREE.Vector3());
+        expect(Number.isFinite(world.x)).toBe(true);
+        expect(world.y).toBeLessThan(L.shoulderY);
+      }
+    }
   });
 
   it('keeps the bind pose in world coordinates', () => {
