@@ -17,6 +17,7 @@ import { ClipName, createClips } from './animations';
 import {
   eyeMaterial, irisMaterial, fabricMaterial, hairCapMaterial, hairCardMaterial,
   skinMaterial, strandAlphaTexture, skinAlbedoTexture, skinRoughnessTexture,
+  irisTexture, corneaMaterial,
 } from './materials';
 
 export type Quality = 'draft' | 'final';
@@ -244,7 +245,10 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
   if (options.cc0Head) {
     const eyeMat = eyeMaterial();
     const irisMat = irisMaterial(irisFor(p));
-    disposables.push(eyeMat, irisMat);
+    const irisMap = irisTexture(irisFor(p));
+    if (irisMap) { irisMat.map = irisMap; irisMat.color.set('#ffffff'); disposables.push(irisMap); }
+    const corneaMat = corneaMaterial();
+    disposables.push(eyeMat, irisMat, corneaMat);
     for (const eye of cc0Eyes ?? head.eyes) {
       const bone = rig.bones.Head;
       const geom = new THREE.SphereGeometry(eye.radius, 28, 20);
@@ -262,6 +266,13 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
       irisMesh.name = eye.side > 0 ? 'iris-left' : 'iris-right';
       mesh.add(irisMesh);
       disposables.push(irisGeom);
+      // A clear cornea over the iris: its own surface catches the soft box as a
+      // specular dot, which is the catchlight that makes an eye look wet.
+      const corneaGeom = new THREE.SphereGeometry(eye.radius * 1.045, 28, 20);
+      const cornea = new THREE.Mesh(corneaGeom, corneaMat);
+      cornea.name = eye.side > 0 ? 'cornea-left' : 'cornea-right';
+      mesh.add(cornea);
+      disposables.push(corneaGeom);
       bone.add(mesh);
       meshes.push(mesh);
       disposables.push(geom);
