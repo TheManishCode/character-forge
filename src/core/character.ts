@@ -278,41 +278,119 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
     const gp = g.getAttribute('position') as THREE.BufferAttribute;
     const gn = g.getAttribute('normal') as THREE.BufferAttribute;
     const bp = body.getAttribute('position') as THREE.BufferAttribute;
-    const cell = 0.02;
-    const grid = new Map<string, number[]>();
+    const bidx = body.getIndex();
+    const triCount = bidx ? bidx.count / 3 : Math.floor(bp.count / 3);
+    const tri = (t: number): [number, number, number] => (bidx
+      ? [bidx.getX(t * 3), bidx.getX(t * 3 + 1), bidx.getX(t * 3 + 2)]
+      : [t * 3, t * 3 + 1, t * 3 + 2]);
+    // Grid over the body's triangles, so the nearest-surface search looks at a
+    // few hundred candidates instead of forty thousand.
+    const cell = 0.03;
     const key = (x: number, y: number, z: number) => `${Math.floor(x / cell)},${Math.floor(y / cell)},${Math.floor(z / cell)}`;
-    for (let i = 0; i < bp.count; i++) {
-      const k = key(bp.getX(i), bp.getY(i), bp.getZ(i));
+    const grid = new Map<string, number[]>();
+    const centroid = (t: number): [number, number, number] => {
+      const [a, b, c] = tri(t);
+      return [
+        (bp.getX(a) + bp.getX(b) + bp.getX(c)) / 3,
+        (bp.getY(a) + bp.getY(b) + bp.getY(c)) / 3,
+        (bp.getZ(a) + bp.getZ(b) + bp.getZ(c)) / 3,
+      ];
+    };
+    for (let t = 0; t < triCount; t++) {
+      const [cx, cy, cz] = centroid(t);
+      const k = key(cx, cy, cz);
       const bucket = grid.get(k);
-      if (bucket) bucket.push(i); else grid.set(k, [i]);
+      if (bucket) bucket.push(t); else grid.set(k, [t]);
     }
-    let moved = 0;
-    let max = 0;
-    for (let v = 0; v < gp.count; v++) {
-      const x = gp.getX(v), y = gp.getY(v), z = gp.getZ(v);
-      let nearest = -1;
-      let bestD = Infinity;
-      for (let dx = -1; dx <= 1; dx++) {
-        for (let dy = -1; dy <= 1; dy++) {
-          for (let dz = -1; dz <= 1; dz++) {
-            const bucket = grid.get(key(x + dx * cell, y + dy * cell, z + dz * cell));
-            if (!bucket) continue;
-            for (const i of bucket) {
-              const ddx = bp.getX(i) - x, ddy = bp.getY(i) - y, ddz = bp.getZ(i) - z;
-              const d = ddx * ddx + ddy * ddy + ddz * ddz;
-              if (d < bestD) { bestD = d; nearest = i; }
+    // Closest point on a triangle to p, by Ericson's barycentric method.
+    const closestOnTriangle = (t: number, px: number, py: number, pz: number): { d2: number; nx: number; ny: number; nz: number } => {
+      const [ia, ib, ic] = tri(t);
+      const ax = bp.getX(ia), ay = bp.getY(ia), az = bp.getZ(ia);
+      const bx = bp.getX(ib), by = bp.getY(ib), bz = bp.getZ(ib);
+      const cx = bp.getX(ic), cy = bp.getY(ic), cz = bp.getZ(ic);
+      const abx = bx - ax, aby = by - ay, abz = bz - az;
+      const acx = cx - ax, acy = cy - ay, acz = cz - az;
+      const apx = px - ax, apy = py - ay, apz = pz - az;
+      const d1 = abx * apx + aby * apy + abz * apz;
+      const d2 = acx * apx + acy * apy + acz * apz;
+      let qx = ax, qy = ay, qz = az;
+      if (d1 <= 0 && d2 <= 0) {
+        qx = ax; qy = ay; qz = az;
+      } else {
+        const bpx = px - bx, bpy = py - by, bpz = pz - bz;
+        const d3 = abx * bpx + aby * bpy + abz * bpz;
+        const d4 = acx * bpx + acy * bpy + acz * bpz;
+        if (d3 >= 0 && d4 <= d3) {
+          qx = bx; qy = by; qz = bz;
+        } else {
+          const vc = d1 * d4 - d3 * d2;
+          if (vc <= 0 && d1 >= 0 && d3 <= 0) {
+            const v = d1 / (d1 - d3);
+            qx = ax + abx * v; qy = ay + aby * v; qz = az + abz * v;
+          } else {
+            const cpx = px - cx, cpy = py - cy, cpz = pz - cz;
+            const d5 = abx * cpx + aby * cpy + abz * cpz;
+            const d6 = acx * cpx + acy * cpy + acz * cpz;
+            if (d6 >= 0 && d5 <= d6) {
+              qx = cx; qy = cy; qz = cz;
+            } else {
+              const vb = d5 * d2 - d1 * d6;
+              if (vb <= 0 && d2 >= 0 && d6 <= 0) {
+                const w = d2 / (d2 - d6);
+                qx = ax + acx * w; qy = ay + acy * w; qz = az + acz * w;
+              } else {
+                const va = d3 * d6 - d5 * d4;
+                if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) {
+                  const w = (d4 - d3) / ((d4 - d3) + (d5 - d6));
+                  qx = bx + (cx - bx) * w; qy = by + (cy - by) * w; qz = bz + (cz - bz) * w;
+                } else {
+                  const denom = 1 / (va + vb + vc);
+                  const v = vb * denom, w = vc * denom;
+                  qx = ax + abx * v + acx * w;
+                  qy = ay + aby * v + acy * w;
+                  qz = az + abz * v + acz * w;
+                }
+              }
             }
           }
         }
       }
-      if (nearest < 0) continue;
-      const ddx = x - bp.getX(nearest), ddy = y - bp.getY(nearest), ddz = z - bp.getZ(nearest);
-      const dist = Math.sqrt(bestD);
-      const side = ddx * gn.getX(v) + ddy * gn.getY(v) + ddz * gn.getZ(v);
-      if (side < 0) continue; // inside out relative to the body: leave it to the fit
-      if (dist >= minGap) continue;
-      const push = minGap - dist;
-      gp.setXYZ(v, x + gn.getX(v) * push, y + gn.getY(v) * push, z + gn.getZ(v) * push);
+      const ex = px - qx, ey = py - qy, ez = pz - qz;
+      const nx = aby * acz - abz * acy;
+      const ny = abz * acx - abx * acz;
+      const nz = abx * acy - aby * acx;
+      return { d2: ex * ex + ey * ey + ez * ez, nx, ny, nz };
+    };
+    let moved = 0;
+    let max = 0;
+    for (let v = 0; v < gp.count; v++) {
+      const px = gp.getX(v), py = gp.getY(v), pz = gp.getZ(v);
+      let bestD2 = Infinity;
+      let bnx = 0, bny = 0, bnz = 0;
+      const cx0 = Math.floor(px / cell), cy0 = Math.floor(py / cell), cz0 = Math.floor(pz / cell);
+      for (let dx = -1; dx <= 1; dx++) {
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dz = -1; dz <= 1; dz++) {
+            const bucket = grid.get(`${cx0 + dx},${cy0 + dy},${cz0 + dz}`);
+            if (!bucket) continue;
+            for (const t of bucket) {
+              const r = closestOnTriangle(t, px, py, pz);
+              if (r.d2 < bestD2) { bestD2 = r.d2; bnx = r.nx; bny = r.ny; bnz = r.nz; }
+            }
+          }
+        }
+      }
+      if (!Number.isFinite(bestD2)) continue;
+      const dist = Math.sqrt(bestD2);
+      // Distance to the surface, not to the nearest vertex. The body's own
+      // vertices are about a centimetre apart, so a vertex-distance test
+      // under-reports by up to half that, which is exactly the size of the
+      // patches it was failing to explain.
+      const depth = dist;
+      void bnx; void bny; void bnz;
+      if (depth >= minGap) continue;
+      const push = minGap - depth;
+      gp.setXYZ(v, px + gn.getX(v) * push, py + gn.getY(v) * push, pz + gn.getZ(v) * push);
       moved += 1;
       if (push > max) max = push;
     }
