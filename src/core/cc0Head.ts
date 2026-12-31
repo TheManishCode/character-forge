@@ -1402,7 +1402,11 @@ export function buildScalpShell(
   // a rust rim along the hairline.
   // The cap runs a little below the hairline the proxy uses, so the proxy
   // overlaps it instead of leaving a band of bare scalp between the two.
-  const aboveHairline = clipToSurface(shell, (x, y, z) => y - (hairlineAt(x, z) - headH * 0.06 + wobble(x, z) * headH * 0.05));
+  // The shell stops just above the card roots and wobbles as they do, so its cut
+  // sits under the cards instead of running below them as a band of its own. The
+  // 6 percent below the line it used to sit at is what made a hard straight edge
+  // across the forehead that read as a fringe no matter what the cards did.
+  const aboveHairline = clipToSurface(shell, (x, y, z) => y - (hairlineAt(x, z) + headH * 0.005 + wobble(x, z) * headH * 0.16));
   const insideSides = clipToSurface(aboveHairline.geometry, (x) => maxAbsX * 0.94 - Math.abs(x));
   const out = insideSides.geometry;
   if (!out.getIndex() || out.getIndex()!.count === 0) return null;
