@@ -172,7 +172,7 @@ export function eyeApertures(pos: Float32Array | number[], L: Landmarks): EyeApe
   // balls in the same file: centres at 0.171 of the head width, 14.5 mm radius.
   const eyeX = width * 0.171;
   const radius = headH * 0.062;
-  const halfWidth = radius * 0.84;
+  const halfWidth = radius * 0.72;
   const halfHeight = headH * 0.0235;
   const squash = 0.72;
   return ([-1, 1] as const).map((side) => {
@@ -185,7 +185,10 @@ export function eyeApertures(pos: Float32Array | number[], L: Landmarks): EyeApe
     }
     zs.sort((a, b) => a - b);
     const surfaceZ = zs.length ? zs[Math.floor(zs.length * 0.5)] : headH * 0.14;
-    const depth = Math.sqrt(Math.max(1e-6, radius * radius - halfWidth * halfWidth));
+    // Seated so the ball's cross-section at the skin is wider than the
+    // opening: the lids then cut the eyeball, and the cut edge has something
+    // behind it instead of daylight.
+    const depth = radius * 0.59;
     return {
       side,
       centre: [side * eyeX, eyeY, surfaceZ - depth + 0.0005] as Vec3,
@@ -252,12 +255,41 @@ export function buildCc0BodyGeometry(parsed: ParsedObj, L: Landmarks): THREE.Buf
     keptUv.push(srcUv[i * 2] ?? 0, srcUv[i * 2 + 1] ?? 0);
     keptSource.push(base.sourceVertex[i] ?? i);
   }
-  const keptF = new Float32Array(kept);
-  const apertures = eyeApertures(keptF, L);
-  const tris: number[] = [];
+  const apertures = eyeApertures(new Float32Array(kept), L);
+  const nearEye = (i: number): boolean => {
+    const x = kept[i * 3], y = kept[i * 3 + 1];
+    return apertures.some((ap) => Math.hypot(Math.abs(x) - Math.abs(ap.centre[0]), y - ap.centre[1]) < ap.radius * 2.8);
+  };
+  // The opening is cut through triangles about 5 mm across, which leaves a
+  // zigzag for a lid edge. Subdivide only the triangles around the eyes: the
+  // boundary halves in size for a fraction of the cost of refining the body.
+  const mids = new Map<string, number>();
+  const midpoint = (a: number, b: number): number => {
+    const key = a < b ? `${a}_${b}` : `${b}_${a}`;
+    const hit = mids.get(key);
+    if (hit !== undefined) return hit;
+    const next = kept.length / 3;
+    for (let k = 0; k < 3; k++) kept.push((kept[a * 3 + k] + kept[b * 3 + k]) / 2);
+    keptUv.push((keptUv[a * 2] + keptUv[b * 2]) / 2, (keptUv[a * 2 + 1] + keptUv[b * 2 + 1]) / 2);
+    keptSource.push(keptSource[a]);
+    mids.set(key, next);
+    return next;
+  };
+  const raw: number[] = [];
   for (let t = 0; t < idx.length; t += 3) {
     const a = remap[idx[t]], b = remap[idx[t + 1]], c = remap[idx[t + 2]];
     if (a < 0 || b < 0 || c < 0) continue;
+    if (!nearEye(a) && !nearEye(b) && !nearEye(c)) {
+      raw.push(a, b, c);
+      continue;
+    }
+    const ab = midpoint(a, b), bc = midpoint(b, c), ca = midpoint(c, a);
+    raw.push(a, ab, ca, ab, b, bc, ca, bc, c, ab, bc, ca);
+  }
+  const keptF = new Float32Array(kept);
+  const tris: number[] = [];
+  for (let t = 0; t < raw.length; t += 3) {
+    const a = raw[t], b = raw[t + 1], c = raw[t + 2];
     const cx = (keptF[a * 3] + keptF[b * 3] + keptF[c * 3]) / 3;
     const cy = (keptF[a * 3 + 1] + keptF[b * 3 + 1] + keptF[c * 3 + 1]) / 3;
     const cz = (keptF[a * 3 + 2] + keptF[b * 3 + 2] + keptF[c * 3 + 2]) / 3;
