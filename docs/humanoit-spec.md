@@ -91,6 +91,14 @@ or screenshot from that tool is in this repository or the demo, and none may be.
 | Philtrum length | 17.4 mm | 16.8 mm | — | — |
 | Chin height | 29.2 mm | 28.2 mm | — | — |
 
+## Decisions
+
+- **Head breadth stops at 164.7 mm, not 166.6.** The remaining 1.9 mm would need
+  the crown knot at 1.16 instead of 1.14, and at that point the forehead reads as
+  a brow ridge. A skull 1.1% narrow is closer to a person than a skull that is
+  right in one number and wrong in the shape. Decided by main, 31 December 2026.
+  Do not "fix" this without looking at a face render first.
+
 ## What our column means
 
 The five numbers in the table above were measured by hand before the harness

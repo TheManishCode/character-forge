@@ -265,9 +265,53 @@ export function baseLayerGeometry(body: THREE.BufferGeometry, L: Landmarks, thic
     if (src.getY(a) > yTop || src.getY(b) > yTop || src.getY(c) > yTop) continue;
     kept.push(a, b, c);
   }
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  g.setAttribute('normal', nrm.clone());
-  if (uv) g.setAttribute('uv', uv.clone());
+  // A hem along the cut: every boundary edge is joined back to the body
+  // surface, so the shell closes onto the skin instead of ending in a row of
+  // open triangle edges with skin showing between them. This is what makes the
+  // neckline read as an edge rather than as a tear, and it works whatever shape
+  // the cut takes.
+  const edgeUse = new Map<string, number>();
+  const edgeKey = (i: number, j: number) => (i < j ? `${i}_${j}` : `${j}_${i}`);
+  for (let t = 0; t < kept.length; t += 3) {
+    for (const [i, j] of [[kept[t], kept[t + 1]], [kept[t + 1], kept[t + 2]], [kept[t + 2], kept[t]]]) {
+      const k = edgeKey(i, j);
+      edgeUse.set(k, (edgeUse.get(k) ?? 0) + 1);
+    }
+  }
+  const posList = Array.from(pos);
+  const uvList = uv ? Array.from(uv.array as Float32Array) : [];
+  const rimIndex = new Map<number, number>();
+  const rimVertex = (i: number): number => {
+    const seen = rimIndex.get(i);
+    if (seen !== undefined) return seen;
+    const n2 = posList.length / 3;
+    posList.push(src.getX(i), src.getY(i), src.getZ(i));
+    if (uv) uvList.push(uv.getX(i), uv.getY(i));
+    rimIndex.set(i, n2);
+    return n2;
+  };
+  for (const [k, uses] of edgeUse) {
+    if (uses !== 1) continue;
+    const [ai, bi] = k.split('_').map(Number);
+    const a = ai, b = bi;
+    const ar = rimVertex(a), br = rimVertex(b);
+    kept.push(a, ar, br);
+    kept.push(a, br, b);
+  }
+  const outPos = new THREE.BufferAttribute(new Float32Array(posList), 3);
+  outPos.needsUpdate = true;
+  g.setAttribute('position', outPos);
+  {
+    const norm = new Float32Array(posList.length);
+    for (let i = 0; i < n; i++) {
+      norm[i * 3] = nrm.getX(i); norm[i * 3 + 1] = nrm.getY(i); norm[i * 3 + 2] = nrm.getZ(i);
+    }
+    for (let i = n; i < posList.length / 3; i++) {
+      norm[i * 3] = 0; norm[i * 3 + 1] = 0; norm[i * 3 + 2] = 1;
+    }
+    g.setAttribute('normal', new THREE.BufferAttribute(norm, 3));
+  }
+  if (uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(uvList), 2));
   g.setIndex(kept);
   g.userData.sourceVertex = body.userData.sourceVertex;
   return g;
