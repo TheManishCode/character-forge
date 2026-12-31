@@ -43,6 +43,8 @@ export interface BuildOptions {
   quality?: Quality;
   /** Optional CC0 head mesh; when present it replaces the procedural head. */
   cc0Head?: ParsedObj | null;
+  /** Off until the shell's triangle edge is replaced by a groomed hairline. */
+  scalpShell?: boolean;
   /** Reuse the rig and landmarks from a previous build of the same parameters. */
   reuse?: Pick<BuiltCharacter, 'rig' | 'landmarks'> | null;
 }
@@ -206,7 +208,7 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
 
   // Hair.
   const hair = buildHair(p, L, head, res.hair);
-  if (options.cc0Head && p.hairStyle !== 'bald') {
+  if (options.cc0Head && p.hairStyle !== 'bald' && options.scalpShell) {
     // Short hair as a scalp shell cut from the body mesh. Cards come later; a
     // bare cranium reads as a mannequin no matter how the skin is lit.
     const scalp = buildScalpShell(cc0BodyGeom!, L, 0.0035);
