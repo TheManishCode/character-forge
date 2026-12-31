@@ -1474,7 +1474,9 @@ export function buildScalpCards(
     const lateral = Math.min(1, Math.abs(x) / Math.max(1e-5, maxAbsX));
     const frontnessRoot = Math.max(0, Math.min(1, (z - (backZ + (frontZ - backZ) * 0.45)) / Math.max(1e-5, (frontZ - backZ) * 0.55)));
     const temple = Math.exp(-Math.pow((lateral - 0.62) / 0.16, 2)) * frontnessRoot;
-    const line = hairlineAt(x, z) + headH * 0.035 + wobble(x, z) * headH * 0.16 + headH * 0.085 * temple;
+    // The front of the line is lifted again: a hairline sits about a third of a
+    // face above the brow, and at the anatomical height it lands just over it.
+    const line = hairlineAt(x, z) + headH * 0.035 + wobble(x, z) * headH * 0.16 + headH * 0.085 * temple + headH * 0.075 * frontnessRoot;
     if (y < line) continue;
     if (nrm.getY(i) < -0.35) continue;
     roots.push(i);
