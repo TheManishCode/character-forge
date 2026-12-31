@@ -53,6 +53,7 @@ const cc0Url = (import.meta.env.VITE_CC0_BASE as string | undefined) ?? `${impor
 const cc0Fallbacks = [cc0Url];
 const weightsUrl = cc0Url.replace(/makehuman-base\.obj$/, 'makehuman-weights.mhw');
 const targetsRoot = cc0Url.replace(/makehuman-base\.obj$/, 'targets/macrodetails/');
+const humanTargetsRoot = cc0Url.replace(/makehuman-base\.obj$/, 'targets/human/');
 // One cache for the .target files, one for the shaped base at a given blend.
 const targetCache = new Map<string, TargetDelta>();
 const shapedCache = new Map<string, ParsedObj>();
@@ -73,7 +74,7 @@ async function loadCc0Base(): Promise<void> {
         const er = await fetch(eyeUrl);
         if (er.ok) {
           cc0Eyes = parseObj(await er.text());
-          const texUrl = cc0Url.replace(/makehuman-base\.obj$/, 'makehuman-eye-iris-brown.png');
+          const texUrl = cc0Url.replace(/makehuman-base\.obj$/, 'textures/eyes/brown_eye_02.png');
           cc0EyeTexture = await new THREE.TextureLoader().loadAsync(texUrl);
           cc0EyeTexture.colorSpace = THREE.SRGBColorSpace;
           cc0EyeTexture.anisotropy = 4;
@@ -149,6 +150,13 @@ async function shapedBase(p: CharacterParams): Promise<void> {
     return;
   }
   const wants = [...raceSexAgeWeights(axes), ...muscleWeightWeights(axes)];
+  // Mass and shoulder shape are separate targets in the human pack: the
+  // macrodetails set the frame, these put a man's mass on it.
+  const extras: { name: string; weight: number; url: string }[] = [];
+  if (axes.gender > 0.01) {
+    extras.push({ name: 'male_body_v1', weight: axes.gender, url: `${humanTargetsRoot}body_shape_human/male_body_v1.target` });
+    extras.push({ name: 'Shoulder_Shape', weight: 0.6 * axes.gender, url: `${humanTargetsRoot}human_details/Shoulder_Shape.target` });
+  }
   const loaded: { delta: TargetDelta; weight: number }[] = [];
   for (const want of wants) {
     let delta = targetCache.get(want.name);
@@ -162,13 +170,27 @@ async function shapedBase(p: CharacterParams): Promise<void> {
     }
     loaded.push({ delta, weight: want.weight });
   }
+  for (const extra of extras) {
+    let delta = targetCache.get(extra.name);
+    if (!delta) {
+      try {
+        delta = await loadTarget(extra.url);
+        targetCache.set(extra.name, delta);
+      } catch {
+        continue;
+      }
+    }
+    loaded.push({ delta, weight: extra.weight });
+  }
   if (loaded.length === 0) {
     document.body.dataset.macrodetails = 'no targets loaded';
     return;
   }
   const shaped: ParsedObj = { ...cc0Head, positions: applyMacrodetails(cc0Head.positions, loaded, cc0Head.sourceVertex) };
   shapedCache.set(key, shaped);
-  document.body.dataset.macrodetails = wants.map((w) => `${w.name}:${w.weight.toFixed(2)}`).join(',');
+  document.body.dataset.macrodetails = [...wants, ...extras]
+    .map((w) => `${w.name}:${w.weight.toFixed(2)}`)
+    .join(',');
   cc0Head = shaped;
   rebuild('final');
 }

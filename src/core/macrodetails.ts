@@ -179,7 +179,8 @@ export async function loadTarget(url: string): Promise<TargetDelta> {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`${res.status} ${url}`);
   const buf = new Uint8Array(await res.arrayBuffer());
+  // The macrodetails set ships gzipped; the human target pack does not.
+  if (!url.endsWith('.gz')) return parseTarget(new TextDecoder().decode(buf));
   const stream = new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'));
-  const text = await new Response(stream).text();
-  return parseTarget(text);
+  return parseTarget(await new Response(stream).text());
 }
