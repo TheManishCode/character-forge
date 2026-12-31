@@ -141,6 +141,8 @@ function axesFor(p: CharacterParams): MacrodetailAxes {
  * viewer is a MakeHuman target blend; nothing here invents a number.
  */
 async function shapedBase(p: CharacterParams): Promise<void> {
+  document.body.dataset.macrodetails = 'started';
+  try {
   if (!cc0Head) return;
   const axes = axesFor(p);
   const key = JSON.stringify(axes);
@@ -193,6 +195,9 @@ async function shapedBase(p: CharacterParams): Promise<void> {
     .join(',');
   cc0Head = shaped;
   rebuild('final');
+  } catch (err) {
+    document.body.dataset.macrodetails = `error: ${String(err).slice(0, 120)}`;
+  }
 }
 let buildTimer: number | null = null;
 let pendingQuality: Quality = 'final';
