@@ -1015,7 +1015,7 @@ interface CardStyle {
 
 const CARD_STYLES: Record<string, CardStyle> = {
   buzz: { count: 6500, length: 0.012, lift: 0.002, width: 0.0026 },
-  'short-crop': { count: 2600, length: 0.032, lift: 0.006, width: 0.0062 },
+  'short-crop': { count: 1500, length: 0.034, lift: 0.011, width: 0.0072 },
   'side-part': { count: 11000, length: 0.036, lift: 0.006, width: 0.0032 },
   coils: { count: 8000, length: 0.030, lift: 0.008, width: 0.0040 },
   long: { count: 9000, length: 0.062, lift: 0.006, width: 0.0034 },
@@ -1488,6 +1488,15 @@ export function buildScalpCards(
     if (tangent.lengthSq() < 1e-6) tangent.set(0, 0, -1);
     tangent.normalize();
     const side = new THREE.Vector3().crossVectors(rn, tangent).normalize();
+    // Each card falls a little differently. Without this every card in a patch
+    // shares one fall direction and the tips line up into a smooth shell, which
+    // is what makes cards read as a bowl cut.
+    const swing = (rnd() - 0.5) * 0.9;
+    const cs = Math.cos(swing), sn = Math.sin(swing);
+    const tx = tangent.x * cs + side.x * sn;
+    const ty = tangent.y * cs + side.y * sn;
+    const tz = tangent.z * cs + side.z * sn;
+    tangent.set(tx, ty, tz).normalize();
     const px0 = pos.getX(vi), py0 = pos.getY(vi), pz0 = pos.getZ(vi);
 
     for (let k = 0; k < perRoot; k++) {
