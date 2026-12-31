@@ -8,6 +8,15 @@ import { HAIR_STYLE_LABELS } from '../core/hair';
 import { CLIP_LIST, ClipName } from '../core/animations';
 import { BuiltCharacter, Quality, buildCharacter } from '../core/character';
 import { ParsedObj, parseObj } from '../core/cc0Head';
+import {
+  MacrodetailAxes,
+  RACE_FOR_ANCESTRY,
+  TargetDelta,
+  applyMacrodetails,
+  loadTarget,
+  muscleWeightWeights,
+  raceSexAgeWeights,
+} from '../core/macrodetails';
 import { MhWeights, parseMhWeights } from '../core/mhWeights';
 import { downloadBuffer, exportGLB } from '../core/export';
 import { ViewAngle, Viewer } from './viewer';
@@ -40,6 +49,10 @@ let cc0EyeTexture: THREE.Texture | null = null;
 const cc0Url = (import.meta.env.VITE_CC0_BASE as string | undefined) ?? `${import.meta.env.BASE_URL}base/makehuman-base.obj`;
 const cc0Fallbacks = [cc0Url];
 const weightsUrl = cc0Url.replace(/makehuman-base\.obj$/, 'makehuman-weights.mhw');
+const targetsRoot = cc0Url.replace(/makehuman-base\.obj$/, 'targets/macrodetails/');
+// One cache for the .target files, one for the shaped base at a given blend.
+const targetCache = new Map<string, TargetDelta>();
+const shapedCache = new Map<string, ParsedObj>();
 const rawParts = cc0Url.match(/^https:\/\/raw\.githubusercontent\.com\/([^/]+)\/([^/]+)\/([^/]+)\/(.+)$/);
 if (rawParts) cc0Fallbacks.push(`https://cdn.jsdelivr.net/gh/${rawParts[1]}/${rawParts[2]}@${rawParts[3]}/${rawParts[4]}`);
 async function loadCc0Base(): Promise<void> {
@@ -85,6 +98,48 @@ async function loadCc0Base(): Promise<void> {
   document.body.dataset.cc0 = `failed: ${problems.join(' | ')}`;
 }
 void loadCc0Base();
+
+/** Which MakeHuman targets this character is made of. */
+function axesFor(p: CharacterParams): MacrodetailAxes {
+  return {
+    race: RACE_FOR_ANCESTRY[p.ancestry] ?? { african: 0, asian: 0, caucasian: 1 },
+    gender: Math.max(0, Math.min(1, p.sex)),
+    age: 2,
+    muscle: Math.max(0, Math.min(1, p.muscle)),
+    weight: Math.max(0, Math.min(1, p.build)),
+  };
+}
+
+/**
+ * The base mesh with this character's macrodetails applied. Every shape in the
+ * viewer is a MakeHuman target blend; nothing here invents a number.
+ */
+async function shapedBase(p: CharacterParams): Promise<ParsedObj | null> {
+  if (!cc0Head) return null;
+  const axes = axesFor(p);
+  const key = JSON.stringify(axes);
+  const cached = shapedCache.get(key);
+  if (cached) return cached;
+  const wants = [...raceSexAgeWeights(axes), ...muscleWeightWeights(axes)];
+  const loaded: { delta: TargetDelta; weight: number }[] = [];
+  for (const want of wants) {
+    let delta = targetCache.get(want.name);
+    if (!delta) {
+      try {
+        delta = await loadTarget(`${targetsRoot}${want.name}.target.gz`);
+        targetCache.set(want.name, delta);
+      } catch {
+        continue;
+      }
+    }
+    loaded.push({ delta, weight: want.weight });
+  }
+  if (loaded.length === 0) return cc0Head;
+  const shaped: ParsedObj = { ...cc0Head, positions: applyMacrodetails(cc0Head.positions, loaded) };
+  shapedCache.set(key, shaped);
+  document.body.dataset.macrodetails = wants.map((w) => `${w.name}:${w.weight.toFixed(2)}`).join(',');
+  return shaped;
+}
 let buildTimer: number | null = null;
 let pendingQuality: Quality = 'final';
 let lastPreset = 'average';
@@ -96,7 +151,8 @@ function rebuild(quality: Quality): void {
   buildTimer = window.setTimeout(() => {
     buildTimer = null;
     const t0 = performance.now();
-    const next = buildCharacter(params, { quality, cc0Head, mhWeights, cc0Eyes, cc0EyeTexture });
+    void shapedBase(params).then((base) => {
+    const next = buildCharacter(params, { quality, cc0Head: base ?? cc0Head, mhWeights, cc0Eyes, cc0EyeTexture });
     built = next;
     viewer.setCharacter(next, true);
     readout.verts.textContent = `${next.stats.vertices.toLocaleString()} vertices`;
@@ -105,6 +161,7 @@ function rebuild(quality: Quality): void {
     document.body.dataset.building = 'false';
     if (!viewer.activeClip()) viewer.playClip('idle');
     saveToHash();
+    });
   }, delay);
   document.body.dataset.building = 'true';
 }

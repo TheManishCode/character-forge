@@ -52,6 +52,16 @@ export interface OutfitSpec {
   shoesColor: string;
 }
 
+export type AncestryId =
+  | 'west-african'
+  | 'east-african'
+  | 'south-asian'
+  | 'east-asian'
+  | 'southeast-asian'
+  | 'european'
+  | 'latin-american'
+  | 'pacific';
+
 export interface CharacterParams {
   /** 0 female, 1 male. Continuous, so the body morphs rather than swapping. */
   sex: number;
@@ -70,6 +80,8 @@ export interface CharacterParams {
   headScale: number;
   /** 1 to 10 on the Monk Skin Tone Scale. */
   skinTone: number;
+  /** Which MakeHuman race blend the body shape comes from. */
+  ancestry: AncestryId;
   faceWidth: number;
   jawWidth: number;
   chinLength: number;
@@ -102,6 +114,7 @@ export const DEFAULT_PARAMS: CharacterParams = {
   neckLength: 1,
   headScale: 1,
   skinTone: 5,
+  ancestry: 'european',
   faceWidth: 0.5,
   jawWidth: 0.5,
   chinLength: 0.5,
@@ -140,42 +153,42 @@ export const ANCESTRY_PRESETS: { id: string; label: string; patch: Partial<Chara
   {
     id: 'west-african',
     label: 'West African',
-    patch: { skinTone: 8, faceWidth: 0.62, jawWidth: 0.6, cheekbone: 0.66, browRidge: 0.55, noseWidth: 0.78, noseBridge: 0.35, noseLength: 0.55, lipFullness: 0.78, eyeSize: 0.55, eyeSpacing: 0.55, hairStyle: 'coils', hairColor: '#1b1512', facialHair: 0.3 },
+    patch: { ancestry: 'west-african', skinTone: 8, faceWidth: 0.62, jawWidth: 0.6, cheekbone: 0.66, browRidge: 0.55, noseWidth: 0.78, noseBridge: 0.35, noseLength: 0.55, lipFullness: 0.78, eyeSize: 0.55, eyeSpacing: 0.55, hairStyle: 'coils', hairColor: '#1b1512', facialHair: 0.3 },
   },
   {
     id: 'east-african',
     label: 'East African',
-    patch: { skinTone: 8, faceWidth: 0.42, jawWidth: 0.4, cheekbone: 0.6, browRidge: 0.45, noseWidth: 0.55, noseBridge: 0.45, noseLength: 0.62, lipFullness: 0.68, eyeSize: 0.58, eyeSpacing: 0.52, hairStyle: 'coils', hairColor: '#1b1512', facialHair: 0.2 },
+    patch: { ancestry: 'east-african', skinTone: 8, faceWidth: 0.42, jawWidth: 0.4, cheekbone: 0.6, browRidge: 0.45, noseWidth: 0.55, noseBridge: 0.45, noseLength: 0.62, lipFullness: 0.68, eyeSize: 0.58, eyeSpacing: 0.52, hairStyle: 'coils', hairColor: '#1b1512', facialHair: 0.2 },
   },
   {
     id: 'south-asian',
     label: 'South Asian',
-    patch: { skinTone: 6, faceWidth: 0.54, jawWidth: 0.52, cheekbone: 0.56, browRidge: 0.52, noseWidth: 0.62, noseBridge: 0.45, noseLength: 0.55, lipFullness: 0.6, eyeSize: 0.6, eyeSpacing: 0.52, eyeTilt: 0.5, hairStyle: 'side-part', hairColor: '#1b1512', facialHair: 0.35 },
+    patch: { ancestry: 'south-asian', skinTone: 6, faceWidth: 0.54, jawWidth: 0.52, cheekbone: 0.56, browRidge: 0.52, noseWidth: 0.62, noseBridge: 0.45, noseLength: 0.55, lipFullness: 0.6, eyeSize: 0.6, eyeSpacing: 0.52, eyeTilt: 0.5, hairStyle: 'side-part', hairColor: '#1b1512', facialHair: 0.35 },
   },
   {
     id: 'east-asian',
     label: 'East Asian',
-    patch: { skinTone: 3, faceWidth: 0.6, jawWidth: 0.48, cheekbone: 0.62, browRidge: 0.35, noseWidth: 0.48, noseBridge: 0.28, noseLength: 0.42, lipFullness: 0.52, eyeSize: 0.46, eyeSpacing: 0.56, eyeTilt: 0.62, hairStyle: 'short-crop', hairColor: '#1b1512', facialHair: 0.1 },
+    patch: { ancestry: 'east-asian', skinTone: 3, faceWidth: 0.6, jawWidth: 0.48, cheekbone: 0.62, browRidge: 0.35, noseWidth: 0.48, noseBridge: 0.28, noseLength: 0.42, lipFullness: 0.52, eyeSize: 0.46, eyeSpacing: 0.56, eyeTilt: 0.62, hairStyle: 'short-crop', hairColor: '#1b1512', facialHair: 0.1 },
   },
   {
     id: 'southeast-asian',
     label: 'Southeast Asian',
-    patch: { skinTone: 5, faceWidth: 0.58, jawWidth: 0.54, cheekbone: 0.6, browRidge: 0.42, noseWidth: 0.66, noseBridge: 0.35, noseLength: 0.48, lipFullness: 0.6, eyeSize: 0.54, eyeSpacing: 0.54, eyeTilt: 0.56, hairStyle: 'short-crop', hairColor: '#2c211b', facialHair: 0.15 },
+    patch: { ancestry: 'southeast-asian', skinTone: 5, faceWidth: 0.58, jawWidth: 0.54, cheekbone: 0.6, browRidge: 0.42, noseWidth: 0.66, noseBridge: 0.35, noseLength: 0.48, lipFullness: 0.6, eyeSize: 0.54, eyeSpacing: 0.54, eyeTilt: 0.56, hairStyle: 'short-crop', hairColor: '#2c211b', facialHair: 0.15 },
   },
   {
     id: 'european',
     label: 'European',
-    patch: { skinTone: 2, faceWidth: 0.46, jawWidth: 0.5, cheekbone: 0.5, browRidge: 0.58, noseWidth: 0.42, noseBridge: 0.72, noseLength: 0.6, lipFullness: 0.46, eyeSize: 0.52, eyeSpacing: 0.48, hairStyle: 'side-part', hairColor: '#6b4a32', facialHair: 0.25 },
+    patch: { ancestry: 'european', skinTone: 2, faceWidth: 0.46, jawWidth: 0.5, cheekbone: 0.5, browRidge: 0.58, noseWidth: 0.42, noseBridge: 0.72, noseLength: 0.6, lipFullness: 0.46, eyeSize: 0.52, eyeSpacing: 0.48, hairStyle: 'side-part', hairColor: '#6b4a32', facialHair: 0.25 },
   },
   {
     id: 'latin-american',
     label: 'Latin American',
-    patch: { skinTone: 5, faceWidth: 0.52, jawWidth: 0.52, cheekbone: 0.58, browRidge: 0.5, noseWidth: 0.56, noseBridge: 0.55, noseLength: 0.54, lipFullness: 0.58, eyeSize: 0.54, eyeSpacing: 0.5, hairStyle: 'long-wavy', hairColor: '#2c211b', facialHair: 0.3 },
+    patch: { ancestry: 'latin-american', skinTone: 5, faceWidth: 0.52, jawWidth: 0.52, cheekbone: 0.58, browRidge: 0.5, noseWidth: 0.56, noseBridge: 0.55, noseLength: 0.54, lipFullness: 0.58, eyeSize: 0.54, eyeSpacing: 0.5, hairStyle: 'long-wavy', hairColor: '#2c211b', facialHair: 0.3 },
   },
   {
     id: 'pacific',
     label: 'Pacific Islander',
-    patch: { skinTone: 6, faceWidth: 0.66, jawWidth: 0.64, cheekbone: 0.66, browRidge: 0.6, noseWidth: 0.8, noseBridge: 0.4, noseLength: 0.55, lipFullness: 0.7, eyeSize: 0.56, eyeSpacing: 0.56, hairStyle: 'long-wavy', hairColor: '#1b1512', facialHair: 0.3 },
+    patch: { ancestry: 'pacific', skinTone: 6, faceWidth: 0.66, jawWidth: 0.64, cheekbone: 0.66, browRidge: 0.6, noseWidth: 0.8, noseBridge: 0.4, noseLength: 0.55, lipFullness: 0.7, eyeSize: 0.56, eyeSpacing: 0.56, hairStyle: 'long-wavy', hairColor: '#1b1512', facialHair: 0.3 },
   },
 ];
 
@@ -211,6 +224,7 @@ export function normaliseParams(p: CharacterParams): CharacterParams {
     shoesColor: p.outfit?.shoesColor ?? '#e8e6e1',
   };
   return {
+    ancestry: p.ancestry ?? 'european',
     sex: clamp01(p.sex),
     height: clampRange(p.height, 1.45, 2.05),
     build: clamp01(p.build),
