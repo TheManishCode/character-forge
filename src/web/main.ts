@@ -156,8 +156,9 @@ async function shapedBase(p: CharacterParams): Promise<void> {
   // macrodetails set the frame, these put a man's mass on it.
   const extras: { name: string; weight: number; url: string }[] = [];
   if (axes.gender > 0.01) {
-    extras.push({ name: 'male_body_v1', weight: axes.gender, url: `${humanTargetsRoot}body_shape_human/male_body_v1.target` });
-    extras.push({ name: 'Shoulder_Shape', weight: 0.6 * axes.gender, url: `${humanTargetsRoot}human_details/Shoulder_Shape.target` });
+    // male_body_v1 leaves a step where its region ends, so the shoulder shape
+    // carries the mass instead.
+    extras.push({ name: 'Shoulder_Shape', weight: 0.9 * axes.gender, url: `${humanTargetsRoot}human_details/Shoulder_Shape.target` });
   }
   const loaded: { delta: TargetDelta; weight: number }[] = [];
   for (const want of wants) {
