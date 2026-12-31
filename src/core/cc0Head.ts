@@ -85,6 +85,20 @@ export interface Cc0Head {
   eyes: { centre: Vec3; radius: number; side: -1 | 1 }[];
 }
 
+/**
+ * The whole MakeHuman body, normalised to our height with feet on the floor:
+ * real hands with fingers, real feet, a face with modelled eyelids. It replaces
+ * the SDF body outright; the parametric system drives it rather than building it.
+ */
+export function buildCc0BodyGeometry(parsed: ParsedObj, L: Landmarks): THREE.BufferGeometry {
+  const base = normaliseBase(parsed, L.height);
+  const geom = new THREE.BufferGeometry();
+  geom.setAttribute('position', new THREE.BufferAttribute(new Float32Array(base.positions), 3));
+  geom.setIndex(new THREE.BufferAttribute(new Uint32Array(base.indices), 1));
+  geom.computeVertexNormals();
+  return geom;
+}
+
 export function buildCc0Head(parsed: ParsedObj, L: Landmarks): Cc0Head {
   const base = normaliseBase(parsed, L.height);
   const p = base.positions;
