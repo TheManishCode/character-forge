@@ -22,6 +22,8 @@ export interface ParsedObj {
   positions: Float32Array;
   /** Texture coordinates, one pair per position. Present on the MakeHuman base. */
   uvs: Float32Array;
+  /** Original OBJ vertex index for each output vertex. Skin weights index this. */
+  sourceVertex: Int32Array;
   indices: Uint32Array;
   vertexCount: number;
   triangleCount: number;
@@ -37,6 +39,7 @@ export function parseObj(text: string): ParsedObj {
   const rawUvs: number[] = [];
   const positions: number[] = [];
   const uvs: number[] = [];
+  const sourceVertex: number[] = [];
   const indices: number[] = [];
   const lookup = new Map<string, number>();
   const vertex = (vKey: string, tKey: string): number => {
@@ -46,6 +49,7 @@ export function parseObj(text: string): ParsedObj {
     const vi = Number(vKey);
     const v = vi > 0 ? vi - 1 : rawPositions.length / 3 + vi;
     positions.push(rawPositions[v * 3], rawPositions[v * 3 + 1], rawPositions[v * 3 + 2]);
+    sourceVertex.push(v);
     if (tKey.length > 0 && rawUvs.length > 0) {
       const ti = Number(tKey);
       const t = ti > 0 ? ti - 1 : rawUvs.length / 2 + ti;
@@ -79,6 +83,7 @@ export function parseObj(text: string): ParsedObj {
   return {
     positions: new Float32Array(positions),
     uvs: new Float32Array(uvs),
+    sourceVertex: new Int32Array(sourceVertex),
     indices: new Uint32Array(indices),
     vertexCount: positions.length / 3,
     triangleCount: indices.length / 3,
@@ -104,7 +109,7 @@ export function normaliseBase(parsed: ParsedObj, heightMetres: number): ParsedOb
     out[i + 1] = (p[i + 1] - minY) * scale;
     out[i + 2] = p[i + 2] * scale;
   }
-  return { positions: out, uvs: parsed.uvs, indices: parsed.indices, vertexCount: parsed.vertexCount, triangleCount: parsed.triangleCount };
+  return { positions: out, uvs: parsed.uvs, sourceVertex: parsed.sourceVertex, indices: parsed.indices, vertexCount: parsed.vertexCount, triangleCount: parsed.triangleCount };
 }
 
 /**
@@ -194,6 +199,7 @@ export function buildCc0BodyGeometry(parsed: ParsedObj, L: Landmarks): THREE.Buf
   for (const [root, size] of sizes) if (size > biggestSize) { biggest = root; biggestSize = size; }
   const kept: number[] = [];
   const keptUv: number[] = [];
+  const keptSource: number[] = [];
   const remap = new Int32Array(n).fill(-1);
   const srcUv = base.uvs;
   for (let i = 0; i < n; i++) {
@@ -201,6 +207,7 @@ export function buildCc0BodyGeometry(parsed: ParsedObj, L: Landmarks): THREE.Buf
     remap[i] = kept.length / 3;
     kept.push(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]);
     keptUv.push(srcUv[i * 2] ?? 0, srcUv[i * 2 + 1] ?? 0);
+    keptSource.push(base.sourceVertex[i] ?? i);
   }
   const tris: number[] = [];
   for (let t = 0; t < idx.length; t += 3) {
@@ -211,6 +218,7 @@ export function buildCc0BodyGeometry(parsed: ParsedObj, L: Landmarks): THREE.Buf
   const geom = new THREE.BufferGeometry();
   geom.setAttribute('position', new THREE.BufferAttribute(new Float32Array(kept), 3));
   geom.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(keptUv), 2));
+  geom.userData.sourceVertex = new Int32Array(keptSource);
   geom.setIndex(new THREE.BufferAttribute(new Uint32Array(tris), 1));
   geom.computeVertexNormals();
   return geom;
