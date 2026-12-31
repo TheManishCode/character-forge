@@ -142,13 +142,19 @@ async function loadCc0Base(): Promise<void> {
         document.body.dataset.hair = 'failed';
       }
       try {
-        const gBase = cc0Url.replace(/makehuman-base\.obj$/, 'clothes/male_crude_tshirt/crude_male_shirt');
+        // ?garment=labcoat mounts a second garment from the same kit through the
+        // identical path, so a fit fault can be told apart from a badly authored
+        // asset without changing any code.
+        const wantCoat = new URLSearchParams(location.search).get('garment') === 'labcoat';
+        const gDir = wantCoat ? 'clothes/male_crude_labcoat/male_crude_labcoatop' : 'clothes/male_crude_tshirt/crude_male_shirt';
+        const gTex = wantCoat ? 'clothes/male_crude_labcoat/whiteclothtile.png' : 'clothes/male_crude_tshirt/crude_male_tex.png';
+        const gBase = cc0Url.replace(/makehuman-base\.obj$/, gDir);
         const gr = await fetch(`${gBase}.obj`);
         if (gr.ok) {
           const parsed = parseObj(await gr.text());
           let tex: THREE.Texture | null = null;
           try {
-            tex = await new THREE.TextureLoader().loadAsync(cc0Url.replace(/makehuman-base\.obj$/, 'clothes/male_crude_tshirt/crude_male_tex.png'));
+            tex = await new THREE.TextureLoader().loadAsync(cc0Url.replace(/makehuman-base\.obj$/, gTex));
             tex.colorSpace = THREE.SRGBColorSpace;
             tex.anisotropy = 4;
           } catch { tex = null; }
