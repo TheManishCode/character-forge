@@ -301,7 +301,21 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
       g.setAttribute('color', new THREE.BufferAttribute(cards.colours, 3));
       g.setIndex(new THREE.BufferAttribute(cards.indices, 1));
       const alpha = strandAlphaTexture();
-      const mat = hairCardMaterial(alpha);
+      // The strand alpha is what makes the edge break up, but a card is a flat
+      // ribbon and a shiny one catches the environment as a broad white sheen, so
+      // the roughness is high and the environment is turned down: hair should
+      // read as dark with narrow highlights, not as pale ribbon.
+      const mat = new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        roughness: 0.86,
+        metalness: 0,
+        envMapIntensity: 0.35,
+        alphaMap: alpha,
+        transparent: true,
+        alphaTest: 0.32,
+        side: THREE.DoubleSide,
+        depthWrite: true,
+      });
       addSkinned(g, mat, 'hair-cards', 'Head');
       disposables.push(mat, alpha);
     }
