@@ -30,13 +30,20 @@ describe('CC0 head base', () => {
     const { geometry } = buildCc0Head(parsed, L);
     const pos = geometry.getAttribute('position');
     expect(pos.count).toBeGreaterThan(2000);
-    let minY = Infinity, maxY = -Infinity;
+    let minY = Infinity, maxY = -Infinity, minX = Infinity, maxX = -Infinity;
     for (let i = 0; i < pos.count; i++) {
       minY = Math.min(minY, pos.getY(i));
       maxY = Math.max(maxY, pos.getY(i));
+      minX = Math.min(minX, pos.getX(i));
+      maxX = Math.max(maxX, pos.getX(i));
     }
+    const height = maxY - minY;
+    const width = maxX - minX;
     expect(minY).toBeCloseTo(L.chinY, 1);
-    expect(maxY).toBeGreaterThan(L.chinY + L.headHeight * 0.7);
+    expect(height).toBeGreaterThan(L.headHeight * 0.5);
+    expect(height).toBeLessThan(L.headHeight * 1.1);
+    expect(width).toBeGreaterThan(L.headHeight * 0.45);
+    expect(width).toBeLessThan(L.headHeight * 0.8);
     expect(maxY).toBeLessThan(L.crownY + 0.02);
   });
 });
