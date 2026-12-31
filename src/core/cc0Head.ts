@@ -661,13 +661,19 @@ export function buildCc0BodyGeometry(parsed: ParsedObj, L: Landmarks): THREE.Buf
     // is seen: crown, brow, temple, cheekbone, jaw. A real head narrows at the
     // cranium and at the cheekbones and keeps its temporal width, so the temple
     // knot is the widest of the three; the neck is not narrowed at all.
+    // Re-derived from the reference mesh's own Face block (measurements.csv),
+    // which is measured the same way our harness measures us: skull width
+    // 133.1 mm on 1654.4 mm, cheekbone span 123.9, jaw 91.6. As fractions of
+    // stature that is 0.0805 skull, 0.0749 cheek, 0.0554 jaw; we measured
+    // 0.0941, 0.0863 and 0.0620 on the same definitions. The head knots below
+    // are the old ones scaled by the mean of those three corrections, 0.87.
     const knots: [number, number][] = [
-      [crown, 1.14],
-      [chin + hh * 0.72, 1.07],
-      [chin + hh * 0.60, 1.0],
-      [chin + hh * 0.48, 0.82],
-      [chin + hh * 0.26, 0.92],
-      [chin, 0.95],
+      [crown, 0.99],
+      [chin + hh * 0.72, 0.93],
+      [chin + hh * 0.60, 0.87],
+      [chin + hh * 0.48, 0.71],
+      [chin + hh * 0.26, 0.80],
+      [chin, 0.83],
       [chin - hh * 0.06, 1.0],
       [shoulder, 0.93],
       [shoulder - 0.20, 1.0],
@@ -685,8 +691,18 @@ export function buildCc0BodyGeometry(parsed: ParsedObj, L: Landmarks): THREE.Buf
       }
       return knots[knots.length - 1][1];
     };
+    // Waist. The reference's minimum waist breadth is 227.98 mm on 1654.4 mm,
+    // 0.1378 of stature; we measured 0.1446, 4.7 percent wide. This is a local
+    // band around the waist only, so the chest and shoulder, which are already
+    // within a percent, are left alone.
+    const waistY = chin - hh * 1.55;
+    const waistSigma = hh * 0.55;
+    const waistBand = (y: number): number => {
+      const t = (y - waistY) / waistSigma;
+      return Math.exp(-t * t);
+    };
     for (let i = 0; i < kept.length; i += 3) {
-      kept[i] *= factorAt(kept[i + 1]);
+      kept[i] *= factorAt(kept[i + 1]) * (1 - 0.047 * waistBand(kept[i + 1]));
     }
 
     // Cheek volume. Taking the width out of the cheekbone leaves the face
