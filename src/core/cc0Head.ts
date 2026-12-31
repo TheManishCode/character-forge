@@ -1361,12 +1361,22 @@ export const CC0_BASE_URL = '/base/makehuman-base.obj';
  * buzz cut or stubble sits on, and it is the difference between a head and a
  * bare cranium. Hairline is measured on this mesh, not on the fitted head.
  */
-export function buildScalpShell(geom: THREE.BufferGeometry, L: Landmarks, thickness = 0.0035): THREE.BufferGeometry | null {
+export function buildScalpShell(
+  geom: THREE.BufferGeometry,
+  L: Landmarks,
+  thickness = 0.0035,
+  hairlineRaise = 0,
+): THREE.BufferGeometry | null {
   const pos = geom.getAttribute('position') as THREE.BufferAttribute;
   const nrm = geom.getAttribute('normal') as THREE.BufferAttribute | undefined;
   const idx = geom.getIndex();
   if (!nrm || !idx) return null;
-  const { headH, maxAbsX, hairlineAt, wobble } = scalpMetrics(geom, L);
+  const metrics = scalpMetrics(geom, L);
+  const { headH, maxAbsX, wobble } = metrics;
+  // The shell is the dark mass behind the cards. It must stop above the card
+  // roots, not at the anatomical hairline: a shell cut lower shows as a dark band
+  // across the forehead that reads as a fringe whatever the cards do.
+  const hairlineAt = (x: number, z: number) => metrics.hairlineAt(x, z) + hairlineRaise;
 
   const n = pos.count;
   const shellPos = new Float32Array(n * 3);

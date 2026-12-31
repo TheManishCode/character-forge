@@ -334,7 +334,7 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
     }
     // The scalp shell stays behind the cards: it is what stops the gaps between
     // strands showing bare skin as a pale rim along the hairline.
-    const cap = (options.scalpShell ?? true) ? buildScalpShell(cc0BodyGeom!, L, 0.0022) : null;
+    const cap = (options.scalpShell ?? true) ? buildScalpShell(cc0BodyGeom!, L, 0.0022, L.headHeight * 0.045) : null;
     if (cap) {
       const capMat = new THREE.MeshStandardMaterial({
         color: new THREE.Color(p.hairColor).multiplyScalar(0.30),
