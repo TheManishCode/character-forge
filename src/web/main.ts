@@ -67,6 +67,8 @@ let cc0EyeTexture: THREE.Texture | null = null;
 let cc0Hair: { parsed: ParsedObj; texture: THREE.Texture | null; fit: ProxyFit | null } | null = null;
 let cc0Garment: { parsed: ParsedObj; texture: THREE.Texture | null; fit: ProxyFit | null } | null = null;
 let cc0Pants: { parsed: ParsedObj; texture: THREE.Texture | null; fit: ProxyFit | null } | null = null;
+/** Diagnostic switch: false mounts garments unskinned. */
+let garmentSkin_ = true;
 // The CC0 subsurface map that drives the skin's backlight term.
 let cc0SssMap: THREE.Texture | null = null;
 type SkinOverlays = {
@@ -336,7 +338,7 @@ function rebuild(quality: Quality): void {
   buildTimer = window.setTimeout(() => {
     buildTimer = null;
     const t0 = performance.now();
-    const next = buildCharacter(params, { quality, cc0Head, mhWeights, cc0EyeTexture, cc0Hair, cc0Garment, cc0Pants, cc0SssMap, cc0Overlays });
+    const next = buildCharacter(params, { quality, cc0Head, mhWeights, cc0EyeTexture, cc0Hair, cc0Garment, cc0Pants, cc0SssMap, cc0Overlays, noGarmentSkin: !garmentSkin_ });
     built = next;
     buildCount += 1;
     lastQuality = quality;
@@ -623,6 +625,8 @@ else document.body.dataset.building = 'true';
       camera: viewer.cameraState(),
     };
   },
+  /** Diagnostic: mount garments without skinning, then rebuild. */
+  garmentSkin(on: boolean) { garmentSkin_ = on; rebuild('final'); return on; },
   /** Stop the idle clip so two captures differ only by what was changed. */
   still() { viewer.stopClip(); return 'still'; },
   /** Load one of the library characters by id, and say which. */

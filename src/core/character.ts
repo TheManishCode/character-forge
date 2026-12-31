@@ -51,6 +51,9 @@ export interface BuildOptions {
   /** A CC0 hair proxy modelled for the same skull, in the base mesh's space. */
   cc0Hair?: { parsed: ParsedObj; texture: THREE.Texture | null; fit: ProxyFit | null } | null;
   cc0Garment?: { parsed: ParsedObj; texture: THREE.Texture | null; fit: ProxyFit | null } | null;
+  /** Diagnostic: mount the garments without skinning, to tell a weight fault
+   *  from a fit fault. Used by the screenshot hook, never by the UI. */
+  noGarmentSkin?: boolean;
   /** Legs from the same CC0 kit, mounted through the same .mhclo fit path. */
   cc0Pants?: { parsed: ParsedObj; texture: THREE.Texture | null; fit: ProxyFit | null } | null;
   cc0EyeTexture?: THREE.Texture | null;
@@ -328,7 +331,7 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
       gp.needsUpdate = true;
     }
     if (cc0BodyGeom) pushOutsideBody(g, cc0BodyGeom, 0.006);
-    if (fit) {
+    if (fit && !options.noGarmentSkin) {
       const src = new Int32Array(parsed.vertexCount);
       const srcProxy = parsed.sourceVertex;
       for (let v = 0; v < parsed.vertexCount; v++) {
@@ -380,7 +383,7 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
       gp.needsUpdate = true;
     }
     if (cc0BodyGeom) pushOutsideBody(g, cc0BodyGeom, 0.006);
-    if (fit) {
+    if (fit && !options.noGarmentSkin) {
       const src = new Int32Array(parsed.vertexCount);
       const srcProxy = parsed.sourceVertex;
       for (let v = 0; v < parsed.vertexCount; v++) {
