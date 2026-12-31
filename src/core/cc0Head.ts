@@ -237,13 +237,118 @@ export function insideAperture(x: number, y: number, z: number, ap: EyeAperture)
  * silhouette and nothing to get wrong. The real clothing is a separate problem
  * and is not solved by this.
  */
+/**
+ * Cuts a surface along a line and splits the triangles the line crosses.
+ *
+ * Dropping whole triangles leaves a sawtooth edge whose teeth are as big as the
+ * triangles, which at this density is centimetres. That is fine on a hidden
+ * seam and wrong on a neckline or a hairline, where the edge is the thing you
+ * see. Here the crossing triangles are split at the exact crossing points, so
+ * the boundary is the line itself, not a staircase approximation of it.
+ *
+ * `valueAt` returns positive inside. Returns the clipped geometry and the
+ * boundary edges (pairs of vertex indices) so the caller can hem them.
+ */
+export function clipToSurface(
+  geom: THREE.BufferGeometry,
+  valueAt: (x: number, y: number, z: number) => number,
+): { geometry: THREE.BufferGeometry; boundary: [number, number][] } {
+  const pos = geom.getAttribute('position') as THREE.BufferAttribute;
+  const nrm = geom.getAttribute('normal') as THREE.BufferAttribute | undefined;
+  const uv = geom.getAttribute('uv') as THREE.BufferAttribute | undefined;
+  const idx = geom.getIndex();
+  const out = new THREE.BufferGeometry();
+  if (!idx) return { geometry: out, boundary: [] };
+
+  const outPos: number[] = [];
+  const outNrm: number[] = [];
+  const outUv: number[] = [];
+  const map = new Map<number, number>();
+  const copy = (i: number): number => {
+    const seen = map.get(i);
+    if (seen !== undefined) return seen;
+    const n = outPos.length / 3;
+    outPos.push(pos.getX(i), pos.getY(i), pos.getZ(i));
+    if (nrm) outNrm.push(nrm.getX(i), nrm.getY(i), nrm.getZ(i));
+    if (uv) outUv.push(uv.getX(i), uv.getY(i));
+    map.set(i, n);
+    return n;
+  };
+  // A crossing point on an edge is shared by both triangles that use that edge.
+  const edgePoint = new Map<string, number>();
+  const split = (i: number, j: number, ti: number, tj: number): number => {
+    const key = i < j ? `${i}_${j}` : `${j}_${i}`;
+    const seen = edgePoint.get(key);
+    if (seen !== undefined) return seen;
+    const t = ti / (ti - tj);
+    const n = outPos.length / 3;
+    outPos.push(
+      pos.getX(i) + (pos.getX(j) - pos.getX(i)) * t,
+      pos.getY(i) + (pos.getY(j) - pos.getY(i)) * t,
+      pos.getZ(i) + (pos.getZ(j) - pos.getZ(i)) * t,
+    );
+    if (nrm) {
+      const nx = nrm.getX(i) + (nrm.getX(j) - nrm.getX(i)) * t;
+      const ny = nrm.getY(i) + (nrm.getY(j) - nrm.getY(i)) * t;
+      const nz = nrm.getZ(i) + (nrm.getZ(j) - nrm.getZ(i)) * t;
+      const len = Math.hypot(nx, ny, nz) || 1;
+      outNrm.push(nx / len, ny / len, nz / len);
+    }
+    if (uv) {
+      outUv.push(uv.getX(i) + (uv.getX(j) - uv.getX(i)) * t, uv.getY(i) + (uv.getY(j) - uv.getY(i)) * t);
+    }
+    edgePoint.set(key, n);
+    return n;
+  };
+
+  const boundary: [number, number][] = [];
+  const tri: number[] = [];
+  for (let t = 0; t < idx.count; t += 3) {
+    const a = idx.getX(t), b = idx.getX(t + 1), c = idx.getX(t + 2);
+    const va = valueAt(pos.getX(a), pos.getY(a), pos.getZ(a));
+    const vb = valueAt(pos.getX(b), pos.getY(b), pos.getZ(b));
+    const vc = valueAt(pos.getX(c), pos.getY(c), pos.getZ(c));
+    const inA = va >= 0, inB = vb >= 0, inC = vc >= 0;
+    if (inA && inB && inC) {
+      tri.push(copy(a), copy(b), copy(c));
+      continue;
+    }
+    if (!inA && !inB && !inC) continue;
+    // One or two vertices inside: walk the triangle and rebuild the inside part.
+    const verts = [[a, va], [b, vb], [c, vc]] as [number, number][];
+    const poly: number[] = [];
+    for (let k = 0; k < 3; k++) {
+      const [i, vi] = verts[k];
+      const [j, vj] = verts[(k + 1) % 3];
+      if (vi >= 0) poly.push(copy(i));
+      if ((vi >= 0) !== (vj >= 0)) poly.push(split(i, j, vi, vj));
+    }
+    if (poly.length < 3) continue;
+    for (let k = 1; k + 1 < poly.length; k++) tri.push(poly[0], poly[k], poly[k + 1]);
+    // The edge between the two split points (or a split and an inside vertex)
+    // is a boundary of the clipped surface.
+    for (let k = 0; k < poly.length; k++) {
+      const i = poly[k], j = poly[(k + 1) % poly.length];
+      const isSplit = i >= pos.count || j >= pos.count;
+      if (isSplit) boundary.push([i, j]);
+    }
+  }
+
+  out.setAttribute('position', new THREE.Float32BufferAttribute(outPos, 3));
+  if (outNrm.length) out.setAttribute('normal', new THREE.Float32BufferAttribute(outNrm, 3));
+  if (outUv.length) out.setAttribute('uv', new THREE.Float32BufferAttribute(outUv, 2));
+  out.setIndex(tri);
+  return { geometry: out, boundary };
+}
+
 export function baseLayerGeometry(body: THREE.BufferGeometry, L: Landmarks, thickness = 0.0018): THREE.BufferGeometry {
   const src = body.getAttribute('position') as THREE.BufferAttribute;
   const nrm = body.getAttribute('normal') as THREE.BufferAttribute;
   const uv = body.getAttribute('uv') as THREE.BufferAttribute | undefined;
   const idx = body.getIndex();
-  const g = new THREE.BufferGeometry();
-  if (!idx || !nrm) return g;
+  if (!idx || !nrm) return new THREE.BufferGeometry();
+
+  // The shell: the body surface pushed out along its normals.
   const n = src.count;
   const pos = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) {
@@ -251,92 +356,50 @@ export function baseLayerGeometry(body: THREE.BufferGeometry, L: Landmarks, thic
     pos[i * 3 + 1] = src.getY(i) + nrm.getY(i) * thickness;
     pos[i * 3 + 2] = src.getZ(i) + nrm.getZ(i) * thickness;
   }
-  // The cut runs up to the chin, so the whole neck is covered and the ragged
-  // triangle edge hides under the jaw instead of crossing the neck or the tops
-  // of the shoulders.
-  // The cut runs along the collarbone, where the surface is wide and convex, so
-  // the hem has a long clean line to follow. Cutting at the jaw put the edge
-  // where the mesh is densest and most broken, which is why the teeth showed.
+  const shell = new THREE.BufferGeometry();
+  shell.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  shell.setAttribute('normal', nrm.clone());
+  if (uv) shell.setAttribute('uv', uv.clone());
+  shell.setIndex(idx.clone());
+
+  // The cut, along a line rather than along triangle edges.
   const yTop = L.shoulderY + 0.015;
-  const kept: number[] = [];
-  // A triangle is kept only when all three of its vertices are below the cut.
-  // Cutting on the centroid leaves triangles that straddle the line, and the
-  // skin behind them shows through the resulting teeth as a ragged orange
-  // collar. Dropping the straddling triangles leaves one clean edge instead.
-  for (let t = 0; t < idx.count; t += 3) {
-    const a = idx.getX(t), b = idx.getX(t + 1), c = idx.getX(t + 2);
-    if (src.getY(a) > yTop || src.getY(b) > yTop || src.getY(c) > yTop) continue;
-    kept.push(a, b, c);
-  }
-  // A hem along the cut: every boundary edge is joined back to the body
-  // surface, so the shell closes onto the skin instead of ending in a row of
-  // open triangle edges with skin showing between them. This is what makes the
-  // neckline read as an edge rather than as a tear, and it works whatever shape
-  // the cut takes.
-  const edgeUse = new Map<string, number>();
-  const edgeKey = (i: number, j: number) => (i < j ? `${i}_${j}` : `${j}_${i}`);
-  for (let t = 0; t < kept.length; t += 3) {
-    for (const [i, j] of [[kept[t], kept[t + 1]], [kept[t + 1], kept[t + 2]], [kept[t + 2], kept[t]]]) {
-      const k = edgeKey(i, j);
-      edgeUse.set(k, (edgeUse.get(k) ?? 0) + 1);
-    }
-  }
-  const posList = Array.from(pos);
-  const uvList = uv ? Array.from(uv.array as Float32Array) : [];
-  const rimIndex = new Map<number, number>();
-  const rimParent: number[] = [];
-  const rimVertex = (i: number): number => {
-    const seen = rimIndex.get(i);
+  const { geometry, boundary } = clipToSurface(shell, (_x, y) => yTop - y);
+
+  // The hem: every boundary vertex is joined back to the surface it came from,
+  // which closes the shell onto the skin and turns the cut line into an edge.
+  const outPos = geometry.getAttribute('position') as THREE.BufferAttribute;
+  const outNrm = geometry.getAttribute('normal') as THREE.BufferAttribute;
+  const outUv = geometry.getAttribute('uv') as THREE.BufferAttribute | undefined;
+  const positions: number[] = Array.from(outPos.array as Float32Array);
+  const normals: number[] = Array.from(outNrm.array as Float32Array);
+  const uvs: number[] = outUv ? Array.from(outUv.array as Float32Array) : [];
+  const rim = new Map<number, number>();
+  const rimOf = (i: number): number => {
+    const seen = rim.get(i);
     if (seen !== undefined) return seen;
-    const n2 = posList.length / 3;
-    posList.push(src.getX(i), src.getY(i), src.getZ(i));
-    if (uv) uvList.push(uv.getX(i), uv.getY(i));
-    rimParent.push(i);
-    rimIndex.set(i, n2);
-    return n2;
+    const k = positions.length / 3;
+    positions.push(
+      outPos.getX(i) - outNrm.getX(i) * thickness,
+      outPos.getY(i) - outNrm.getY(i) * thickness,
+      outPos.getZ(i) - outNrm.getZ(i) * thickness,
+    );
+    normals.push(outNrm.getX(i), outNrm.getY(i), outNrm.getZ(i));
+    if (outUv) uvs.push(outUv.getX(i), outUv.getY(i));
+    rim.set(i, k);
+    return k;
   };
-  // Only the cut has a hem. The body mesh is fragmented into hundreds of
-  // shells, so every shell has its own boundary loops; heming all of them
-  // covers the figure in overlapping quads. The cut is the only boundary near
-  // the cut plane, so that is what gets joined.
-  const nearCut = (i: number) => src.getY(i) > yTop - 0.03;
-  for (const [k, uses] of edgeUse) {
-    if (uses !== 1) continue;
-    const [ai, bi] = k.split('_').map(Number);
-    if (!nearCut(ai) || !nearCut(bi)) continue;
-    const a = ai, b = bi;
-    const ar = rimVertex(a), br = rimVertex(b);
-    kept.push(a, ar, br);
-    kept.push(a, br, b);
+  const tris: number[] = Array.from(geometry.getIndex()!.array as ArrayLike<number>);
+  for (const [i, j] of boundary) {
+    const ri = rimOf(i), rj = rimOf(j);
+    tris.push(i, ri, rj, i, rj, j);
   }
-  const outPos = new THREE.BufferAttribute(new Float32Array(posList), 3);
-  outPos.needsUpdate = true;
-  g.setAttribute('position', outPos);
-  {
-    const norm = new Float32Array(posList.length);
-    for (let i = 0; i < n; i++) {
-      norm[i * 3] = nrm.getX(i); norm[i * 3 + 1] = nrm.getY(i); norm[i * 3 + 2] = nrm.getZ(i);
-    }
-    for (let i = n; i < posList.length / 3; i++) {
-      norm[i * 3] = 0; norm[i * 3 + 1] = 0; norm[i * 3 + 2] = 1;
-    }
-    g.setAttribute('normal', new THREE.BufferAttribute(norm, 3));
-  }
-  if (uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(uvList), 2));
-  g.setIndex(kept);
-  // The rim vertices inherit the skin weights of the vertex they were split
-  // from. Without this the appended vertices have no weight entry, the skinned
-  // mesh gets NaN weights and the shell stretches across the figure as sheets.
-  const sourceVertex = body.userData.sourceVertex as Int32Array | undefined;
-  if (sourceVertex) {
-    const extended = new Int32Array(posList.length / 3);
-    extended.set(sourceVertex.subarray(0, Math.min(sourceVertex.length, n)));
-    for (let i = 0; i < rimParent.length; i++) {
-      const parent = rimParent[i];
-      extended[n + i] = sourceVertex[parent] ?? parent;
-    }
-    g.userData.sourceVertex = extended;
-  }
+
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  if (uvs.length) g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  g.setIndex(tris);
   return g;
 }
 
@@ -1108,40 +1171,33 @@ export const CC0_BASE_URL = '/base/makehuman-base.obj';
 export function buildScalpShell(geom: THREE.BufferGeometry, L: Landmarks, thickness = 0.0035): THREE.BufferGeometry | null {
   const pos = geom.getAttribute('position') as THREE.BufferAttribute;
   const nrm = geom.getAttribute('normal') as THREE.BufferAttribute | undefined;
-  if (!nrm) return null;
   const idx = geom.getIndex();
-  if (!idx) return null;
+  if (!nrm || !idx) return null;
   const { headH, maxAbsX, hairlineAt, wobble } = scalpMetrics(geom, L);
-  const keep: number[] = [];
-  const map = new Map<number, number>();
-  const push = (i: number): number => {
-    const seen = map.get(i);
-    if (seen !== undefined) return seen;
-    const next = keep.length / 3;
-    keep.push(
-      pos.getX(i) + nrm.getX(i) * thickness,
-      pos.getY(i) + nrm.getY(i) * thickness,
-      pos.getZ(i) + nrm.getZ(i) * thickness,
-    );
-    map.set(i, next);
-    return next;
-  };
-  const tris: number[] = [];
-  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
-  for (let t = 0; t < idx.count; t += 3) {
-    const i0 = idx.getX(t), i1 = idx.getX(t + 1), i2 = idx.getX(t + 2);
-    a.fromBufferAttribute(pos, i0); b.fromBufferAttribute(pos, i1); c.fromBufferAttribute(pos, i2);
-    const cy = (a.y + b.y + c.y) / 3;
-    const cx = (a.x + b.x + c.x) / 3;
-    const cz = (a.z + b.z + c.z) / 3;
-    if (Math.abs(cx) > maxAbsX * 0.94) continue;
-    if (cy < hairlineAt(cx, cz) + wobble(cx, cz) * headH * 0.05) continue;
-    tris.push(push(i0), push(i1), push(i2));
+
+  const n = pos.count;
+  const shellPos = new Float32Array(n * 3);
+  const shellNrm = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    shellPos[i * 3] = pos.getX(i) + nrm.getX(i) * thickness;
+    shellPos[i * 3 + 1] = pos.getY(i) + nrm.getY(i) * thickness;
+    shellPos[i * 3 + 2] = pos.getZ(i) + nrm.getZ(i) * thickness;
+    shellNrm[i * 3] = nrm.getX(i);
+    shellNrm[i * 3 + 1] = nrm.getY(i);
+    shellNrm[i * 3 + 2] = nrm.getZ(i);
   }
-  if (tris.length === 0) return null;
-  const out = new THREE.BufferGeometry();
-  out.setAttribute('position', new THREE.BufferAttribute(new Float32Array(keep), 3));
-  out.setIndex(new THREE.BufferAttribute(new Uint32Array(tris), 1));
+  const shell = new THREE.BufferGeometry();
+  shell.setAttribute('position', new THREE.BufferAttribute(shellPos, 3));
+  shell.setAttribute('normal', new THREE.BufferAttribute(shellNrm, 3));
+  shell.setIndex(idx.clone());
+
+  // Cut along the hairline itself, not along triangle edges: a per-triangle cut
+  // leaves a sawtooth of bare scalp between the cap and the hair, which reads as
+  // a rust rim along the hairline.
+  const aboveHairline = clipToSurface(shell, (x, y, z) => y - (hairlineAt(x, z) + wobble(x, z) * headH * 0.05));
+  const insideSides = clipToSurface(aboveHairline.geometry, (x) => maxAbsX * 0.94 - Math.abs(x));
+  const out = insideSides.geometry;
+  if (!out.getIndex() || out.getIndex()!.count === 0) return null;
   out.computeVertexNormals();
   return out;
 }
