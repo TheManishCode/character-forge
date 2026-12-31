@@ -9,10 +9,11 @@ import { CharacterParams, normaliseParams, skinToneHex } from './params';
 import { Landmarks, bodyBlobs, bodyBounds, computeLandmarks } from './anatomy';
 import { HeadGeometry, buildHead } from './head';
 import { MhWeights, skinFromMhWeights } from './mhWeights';
-import { ParsedObj, normaliseBase, transformLike, fitProxy, ProxyFit, buildCc0BodyGeometry, buildCc0Eyes, buildCc0HairCards, buildCc0Head, buildCc0HairShell, eyeAnchorsFromBody, buildScalpShell, buildScalpCards } from './cc0Head';
+import { ParsedObj, normaliseBase, transformLike, fitProxy, ProxyFit, buildCc0BodyGeometry, buildCc0HairCards, buildCc0Head, buildCc0HairShell, eyeApertures, EyeAperture, buildScalpShell, buildScalpCards } from './cc0Head';
 import { buildFoot, buildHand, handJoints } from './limbs';
 import { garmentField, garmentSpecs } from './garments';
 import { buildHair } from './hair';
+import { buildEyeball } from './eyes';
 import { JOINT_ORDER, JointName, Rig, buildRig, computeSkin } from './skeleton';
 import { ClipName, createClips } from './animations';
 import {
@@ -102,7 +103,7 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
   const boneIndexOf = (name: JointName) => JOINT_ORDER.indexOf(name);
   const skeleton = new THREE.Skeleton(bones);
   const disposables: (THREE.BufferGeometry | THREE.Material | THREE.Texture)[] = [];
-  let cc0Eyes: { centre: Vec3; radius: number; side: -1 | 1 }[] | null = null;
+  let cc0Eyes: EyeAperture[] | null = null;
   let cc0Ref: ReturnType<typeof buildCc0Head> | null = null;
   const meshes: THREE.Mesh[] = [];
 
@@ -180,7 +181,7 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
     addSkinned(cc0Body, skinMat, 'body-cc0');
     // The body carries its own head, hands and feet, so the procedural ones must
     // not be added on top of it.
-    cc0Eyes = eyeAnchorsFromBody(cc0Body, L);
+    cc0Eyes = eyeApertures(cc0Body.getAttribute('position').array as Float32Array, L);
   } else {
     const bodyGeom = geometryFromField(bodyField, 2);
     addSkinned(bodyGeom, skinMat, 'body');
@@ -318,55 +319,44 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
     if (irisMap) { irisMat.map = irisMap; irisMat.color.set('#ffffff'); disposables.push(irisMap); }
     const corneaMat = corneaMaterial();
     disposables.push(eyeMat, irisMat, corneaMat);
-    // MakeHuman's own eyeballs when the asset is loaded; a sphere with a disc
-    // iris when it is not.
-    const realEyes = options.cc0Eyes && options.cc0EyeTexture
-      ? buildCc0Eyes(options.cc0Eyes, options.cc0Head, L)
-      : [];
-    // The eyeball mesh comes with its own centres, but the socket we actually
-    // render is the one measured on the body mesh, so the anchor wins and the
-    // ball is scaled to it.
-    const anchors = cc0Eyes ?? head.eyes;
-    const sockets: { side: -1 | 1; centre: Vec3; radius: number; geometry?: THREE.BufferGeometry; scale?: number }[] =
-      realEyes.length > 0
-        ? realEyes.map((r) => {
-            const a = anchors.find((x) => x.side === r.side);
-            if (!a) return r;
-            return { ...r, centre: a.centre, radius: a.radius, scale: a.radius / Math.max(1e-6, r.radius) };
-          })
-        : anchors;
+    // A smooth ball behind the lid opening, mapped so the iris is a circle by
+    // construction. The asset's own eye is an eight-sided ball: its silhouette
+    // is a visible octagon at the size an eye is seen.
+    const sockets: EyeAperture[] = cc0Eyes ?? head.eyes.map((e) => ({
+      side: e.side,
+      centre: e.centre,
+      radius: e.radius,
+      squash: 1,
+      halfWidth: e.radius,
+      halfHeight: e.radius,
+    }));
+    const useAperture = !!cc0Eyes && !!options.cc0EyeTexture;
     for (const eye of sockets) {
       const bone = rig.bones.Head;
       const world = bone.getWorldPosition(new THREE.Vector3());
       const root = new THREE.Object3D();
       root.name = eye.side > 0 ? 'eye-left' : 'eye-right';
       root.position.set(eye.centre[0] - world.x, eye.centre[1] - world.y, eye.centre[2] - world.z);
-
-      if (eye.geometry && options.cc0EyeTexture) {
+      if (useAperture) {
+        const geom = buildEyeball(eye.radius);
         const mat = new THREE.MeshStandardMaterial({
           map: options.cc0EyeTexture,
-          roughness: 0.16,
+          roughness: 0.14,
           metalness: 0,
           envMapIntensity: 0.9,
         });
-        const mesh = new THREE.Mesh(eye.geometry, mat);
+        const mesh = new THREE.Mesh(geom, mat);
         mesh.name = 'eyeball';
-        // Seat the eyeball just proud of the socket. Sitting it further out
-        // left a ring of sclera above and below the iris, which is what made
-        // the eyes read as balls stuck on the face.
-        const s = ('scale' in eye && eye.scale ? eye.scale : 1) * 0.96;
-        mesh.scale.setScalar(s);
-        mesh.position.z = eye.radius * 0.02;
-        mesh.position.y = eye.radius * 0.03;
+        // Flattened along the gaze axis: a round ball of the size an eye needs
+        // to fill the opening would stand several millimetres proud of the lid.
+        mesh.scale.set(1, 1, eye.squash);
         root.add(mesh);
         meshes.push(mesh);
-        disposables.push(eye.geometry, mat);
+        disposables.push(geom, mat);
       } else {
         const geom = new THREE.SphereGeometry(eye.radius, 28, 20);
         const mesh = new THREE.Mesh(geom, eyeMat);
         mesh.scale.set(1, 0.78, 0.92);
-        // The iris is a separate disc sitting just proud of the sclera and
-        // facing forward, so it stays round instead of sliding off a sphere map.
         const irisGeom = new THREE.CircleGeometry(eye.radius * 0.56, 40);
         const irisMesh = new THREE.Mesh(irisGeom, irisMat);
         irisMesh.position.set(0, 0, eye.radius * 1.01);
@@ -382,29 +372,6 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
         root.add(mesh);
         disposables.push(geom);
       }
-
-      // Brow and lashes. A bare lid over a bare socket is the single biggest
-      // reason a head reads as a mannequin, so these go on before any more
-      // texture work.
-      const hairTone = new THREE.Color(p.hairColor).multiplyScalar(0.55);
-      const browMat = new THREE.MeshStandardMaterial({ color: hairTone, roughness: 0.72, metalness: 0 });
-      const browGeom = new THREE.TorusGeometry(eye.radius * 1.15, eye.radius * 0.11, 8, 28, Math.PI * 0.88);
-      const brow = new THREE.Mesh(browGeom, browMat);
-      brow.name = eye.side > 0 ? 'brow-left' : 'brow-right';
-      brow.position.set(0, eye.radius * 1.12, eye.radius * 0.58);
-      brow.scale.set(1, 0.62, 1);
-      brow.rotation.z = Math.PI * 0.04;
-      root.add(brow);
-      disposables.push(browGeom, browMat);
-      const lashMat = new THREE.MeshStandardMaterial({ color: hairTone.clone().multiplyScalar(0.5), roughness: 0.55, metalness: 0 });
-      const lashGeom = new THREE.TorusGeometry(eye.radius * 0.96, eye.radius * 0.032, 6, 26, Math.PI * 0.8);
-      const lash = new THREE.Mesh(lashGeom, lashMat);
-      lash.name = eye.side > 0 ? 'lashes-left' : 'lashes-right';
-      lash.position.set(0, eye.radius * 0.12, eye.radius * 0.62);
-      lash.scale.set(1, 0.92, 1);
-      root.add(lash);
-      disposables.push(lashGeom, lashMat);
-
       bone.add(root);
     }
   }

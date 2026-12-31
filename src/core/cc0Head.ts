@@ -132,34 +132,75 @@ export interface Cc0Head {
  * our landmarks, but the body keeps MakeHuman's own head proportions, so its
  * sockets sit somewhere else. Read them off the surface we actually render.
  */
-export function eyeAnchorsFromBody(geom: THREE.BufferGeometry, L: Landmarks): { centre: Vec3; radius: number; side: -1 | 1 }[] {
-  const pos = geom.getAttribute('position') as THREE.BufferAttribute;
+export interface EyeAperture {
+  side: -1 | 1;
+  /** Centre of the eyeball, already seated behind the lid opening. */
+  centre: Vec3;
+  radius: number;
+  /** How flat the ball is along the gaze axis. */
+  squash: number;
+  halfWidth: number;
+  halfHeight: number;
+}
+
+/**
+ * The lid opening, measured on the surface we actually render.
+ *
+ * The base mesh has no eye holes: its face is continuous skin, and the maximum
+ * Z of the eye band is the brow, not the socket. A ball placed against that
+ * sample hangs in front of the face, which is exactly why the eyes read as
+ * beads stuck on a mask. So the opening is cut out of the body here and the
+ * ball seated behind it, and the ball is flattened along the gaze axis so it
+ * fills the opening flush instead of bulging out of it.
+ */
+export function eyeApertures(pos: Float32Array | number[], L: Landmarks): EyeAperture[] {
+  const n = Math.floor(pos.length / 3);
   let crownY = -Infinity;
-  for (let i = 0; i < pos.count; i++) crownY = Math.max(crownY, pos.getY(i));
+  for (let i = 0; i < n; i++) crownY = Math.max(crownY, pos[i * 3 + 1]);
   const headH = L.headHeight;
   const chinY = crownY - headH;
   const eyeY = chinY + headH * 0.47;
   const band = headH * 0.1;
   let minX = Infinity, maxX = -Infinity;
-  for (let i = 0; i < pos.count; i++) {
-    if (Math.abs(pos.getY(i) - eyeY) > band) continue;
-    minX = Math.min(minX, pos.getX(i)); maxX = Math.max(maxX, pos.getX(i));
+  for (let i = 0; i < n; i++) {
+    if (Math.abs(pos[i * 3 + 1] - eyeY) > band) continue;
+    minX = Math.min(minX, pos[i * 3]);
+    maxX = Math.max(maxX, pos[i * 3]);
   }
   const width = Number.isFinite(minX) ? maxX - minX : headH * 0.62;
   const eyeX = width * 0.21;
-  let frontZ = -Infinity;
-  for (let i = 0; i < pos.count; i++) {
-    if (Math.abs(pos.getY(i) - eyeY) > band * 1.6) continue;
-    if (Math.abs(Math.abs(pos.getX(i)) - eyeX) > band * 1.2) continue;
-    frontZ = Math.max(frontZ, pos.getZ(i));
-  }
-  if (!Number.isFinite(frontZ)) frontZ = headH * 0.16;
-  const radius = headH * 0.0375;
-  return ([-1, 1] as const).map((side) => ({
-    centre: [side * eyeX, eyeY, frontZ - radius * 1.95] as Vec3,
-    radius,
-    side,
-  }));
+  const radius = headH * 0.055;
+  const halfWidth = headH * 0.038;
+  const halfHeight = headH * 0.019;
+  const squash = 0.72;
+  return ([-1, 1] as const).map((side) => {
+    const zs: number[] = [];
+    for (let i = 0; i < n; i++) {
+      const x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2];
+      if (Math.hypot(Math.abs(x) - eyeX, y - eyeY) > radius * 1.5) continue;
+      if (z < 0.02) continue;
+      zs.push(z);
+    }
+    zs.sort((a, b) => a - b);
+    const surfaceZ = zs.length ? zs[Math.floor(zs.length * 0.5)] : headH * 0.14;
+    const depth = Math.sqrt(Math.max(1e-6, radius * radius - halfWidth * halfWidth));
+    return {
+      side,
+      centre: [side * eyeX, eyeY, surfaceZ - depth + 0.0005] as Vec3,
+      radius,
+      squash,
+      halfWidth,
+      halfHeight,
+    };
+  });
+}
+
+/** True when a point falls inside a lid opening, looking at the face head on. */
+export function insideAperture(x: number, y: number, z: number, ap: EyeAperture): boolean {
+  if (z < ap.centre[2] + 0.002) return false;
+  const dx = Math.abs(x) - Math.abs(ap.centre[0]);
+  const dy = y - ap.centre[1];
+  return (dx * dx) / (ap.halfWidth * ap.halfWidth) + (dy * dy) / (ap.halfHeight * ap.halfHeight) <= 1;
 }
 
 export function buildCc0BodyGeometry(parsed: ParsedObj, L: Landmarks): THREE.BufferGeometry {
@@ -209,14 +250,20 @@ export function buildCc0BodyGeometry(parsed: ParsedObj, L: Landmarks): THREE.Buf
     keptUv.push(srcUv[i * 2] ?? 0, srcUv[i * 2 + 1] ?? 0);
     keptSource.push(base.sourceVertex[i] ?? i);
   }
+  const keptF = new Float32Array(kept);
+  const apertures = eyeApertures(keptF, L);
   const tris: number[] = [];
   for (let t = 0; t < idx.length; t += 3) {
     const a = remap[idx[t]], b = remap[idx[t + 1]], c = remap[idx[t + 2]];
     if (a < 0 || b < 0 || c < 0) continue;
+    const cx = (keptF[a * 3] + keptF[b * 3] + keptF[c * 3]) / 3;
+    const cy = (keptF[a * 3 + 1] + keptF[b * 3 + 1] + keptF[c * 3 + 1]) / 3;
+    const cz = (keptF[a * 3 + 2] + keptF[b * 3 + 2] + keptF[c * 3 + 2]) / 3;
+    if (apertures.some((ap) => insideAperture(cx, cy, cz, ap))) continue;
     tris.push(a, b, c);
   }
   const geom = new THREE.BufferGeometry();
-  geom.setAttribute('position', new THREE.BufferAttribute(new Float32Array(kept), 3));
+  geom.setAttribute('position', new THREE.BufferAttribute(keptF, 3));
   geom.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(keptUv), 2));
   geom.userData.sourceVertex = new Int32Array(keptSource);
   geom.setIndex(new THREE.BufferAttribute(new Uint32Array(tris), 1));

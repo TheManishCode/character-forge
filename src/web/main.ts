@@ -19,7 +19,7 @@ import {
   raceSexAgeWeights,
 } from '../core/macrodetails';
 import { MhWeights, parseMhWeights } from '../core/mhWeights';
-import { cc0EyeTextureMap } from '../core/materials';
+import { eyeSurfaceTexture } from '../core/materials';
 import { downloadBuffer, exportGLB } from '../core/export';
 import { ViewAngle, Viewer } from './viewer';
 import { chips, colourRow, el, section, slider, swatches } from './ui';
@@ -45,7 +45,6 @@ let cc0Head: ParsedObj | null = null;
 // MakeHuman's CC0 skin weights, loaded beside the base mesh.
 let mhWeights: MhWeights | null = null;
 // MakeHuman's own eyeballs and their sclera/iris texture.
-let cc0Eyes: ParsedObj | null = null;
 let cc0EyeTexture: THREE.Texture | null = null;
 // A hair proxy from the CC0 system kit, modelled for this skull.
 let cc0Hair: { parsed: ParsedObj; texture: THREE.Texture | null; fit: ProxyFit | null } | null = null;
@@ -115,19 +114,10 @@ async function loadCc0Base(): Promise<void> {
       } catch {
         document.body.dataset.overlays = 'failed';
       }
-      const eyeUrl = cc0Url.replace(/makehuman-base\.obj$/, 'makehuman-eyes-lowpoly.obj');
-      try {
-        const er = await fetch(eyeUrl);
-        if (er.ok) {
-          cc0Eyes = parseObj(await er.text());
-          // The shipped eye maps are flat grey with no iris disc, so the map
-          // is drawn to the mesh's own UV island instead.
-          cc0EyeTexture = cc0EyeTextureMap();
-          document.body.dataset.eyes = 'loaded';
-        }
-      } catch {
-        document.body.dataset.eyes = 'failed';
-      }
+      // Eyes are ours: a smooth ball and a drawn iris. The asset's eye mesh is
+      // an eight-sided ball and its maps are flat grey with no iris in them.
+      cc0EyeTexture = eyeSurfaceTexture();
+      document.body.dataset.eyes = cc0EyeTexture ? 'loaded' : 'failed';
       try {
         const hairBase = cc0Url.replace(/makehuman-base\.obj$/, 'hair/short01');
         const hr = await fetch(`${hairBase}.obj`);
@@ -256,7 +246,7 @@ function rebuild(quality: Quality): void {
   buildTimer = window.setTimeout(() => {
     buildTimer = null;
     const t0 = performance.now();
-    const next = buildCharacter(params, { quality, cc0Head, mhWeights, cc0Eyes, cc0EyeTexture, cc0Hair, cc0SssMap, cc0Overlays });
+    const next = buildCharacter(params, { quality, cc0Head, mhWeights, cc0EyeTexture, cc0Hair, cc0SssMap, cc0Overlays });
     built = next;
     viewer.setCharacter(next, true);
     readout.verts.textContent = `${next.stats.vertices.toLocaleString()} vertices`;

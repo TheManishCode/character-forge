@@ -5,6 +5,7 @@
  */
 
 import * as THREE from 'three';
+import { IRIS_UV_RADIUS } from './eyes';
 
 export function skinMaterial(hex: string, vertexColors = false, scatter = false, sssMap: THREE.Texture | null = null): THREE.MeshPhysicalMaterial {
   const colour = new THREE.Color(hex);
@@ -427,16 +428,15 @@ export function skinBumpTexture(): THREE.Texture | null {
 }
 
 /**
- * The eyeball's own map, drawn to the UV island the CC0 eye mesh actually uses.
+ * The eye map: sclera, limbus, iris, pupil, drawn for the UV layout in
+ * eyes.ts, where the gaze direction sits at the centre of the texture and the
+ * iris radius is exactly half the sine of its angular radius.
  *
- * The realistic_eyes pack ships near-flat grey maps (measured: median 145 and
- * no iris disc anywhere), so sampling one gave a white ball with a dot. The
- * mesh's front cap projects to a small radial island centred on (0.296, 0.300)
- * in UV, at roughly 0.20 UV units per unit of transverse direction, so the
- * iris is drawn there at the size a real one has: an 11.7 mm iris on a 24 mm
- * eyeball is 0.4875 of the radius, which lands at 0.098 UV units.
+ * Nothing in the realistic_eyes pack can do this job. Every map in it measures
+ * flat grey, median 145, with no iris disc anywhere, which is why the eyes read
+ * as white balls with a dot.
  */
-export function cc0EyeTextureMap(irisHex = '#6b4a2f'): THREE.Texture | null {
+export function eyeSurfaceTexture(irisHex = '#6b4a2f'): THREE.Texture | null {
   if (typeof document === 'undefined') return null;
   const size = 1024;
   const canvas = document.createElement('canvas');
@@ -444,14 +444,9 @@ export function cc0EyeTextureMap(irisHex = '#6b4a2f'): THREE.Texture | null {
   canvas.height = size;
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
-  // Each eyeball gets its own UV island, so the map carries two irises: the
-  // front ring of the left eye projects to (0.2963, 0.3002) and the right to
-  // (0.7045, 0.7036).
-  const centres: [number, number][] = [
-    [0.2963 * size, (1 - 0.3002) * size],
-    [0.7045 * size, (1 - 0.7036) * size],
-  ];
-  const irisR = 0.115 * size;
+  const cx = 0.5 * size;
+  const cy = 0.5 * size;
+  const irisR = IRIS_UV_RADIUS * size;
 
   // Sclera: not white. A wet eye is warm off-white, greyer toward the back.
   ctx.fillStyle = '#efe9e2';
@@ -461,52 +456,45 @@ export function cc0EyeTextureMap(irisHex = '#6b4a2f'): THREE.Texture | null {
   const px = img.data;
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
-      let d = Infinity;
-      for (const [ex, ey] of centres) {
-        d = Math.min(d, Math.sqrt((x - ex) * (x - ex) + (y - ey) * (y - ey)) / irisR);
-      }
-      const i = (y * size + x) * 4;
+      const d = Math.hypot(x - cx, y - cy) / irisR;
       if (d < 1.02) continue;
+      const i = (y * size + x) * 4;
       const v = veins((x / size) * 40, (y / size) * 40);
-      const far = Math.min(1, Math.max(0, (d - 1.1) / 3.5));
-      const red = 214 + v * 34;
-      px[i] = Math.min(255, red + far * 12);
+      const far = Math.min(1, Math.max(0, (d - 1.1) / 2.2));
+      px[i] = Math.min(255, 214 + v * 34 + far * 12);
       px[i + 1] = Math.min(255, 226 + v * 22 - far * 10);
       px[i + 2] = Math.min(255, 224 + v * 18 - far * 18);
     }
   }
   ctx.putImageData(img, 0, 0);
 
-  for (const [cx, cy] of centres) {
-    const base = new THREE.Color(irisHex);
-    const dark = base.clone().multiplyScalar(0.35);
-    const light = base.clone().lerp(new THREE.Color('#c39a6a'), 0.55);
-    const fibres = valueNoise(71);
-    const ring = ctx.createRadialGradient(cx, cy, irisR * 0.30, cx, cy, irisR);
-    ring.addColorStop(0, `#${light.getHexString()}`);
-    ring.addColorStop(0.45, `#${base.getHexString()}`);
-    ring.addColorStop(0.86, `#${dark.getHexString()}`);
-    ring.addColorStop(1, '#1b1008');
-    ctx.save();
+  const base = new THREE.Color(irisHex);
+  const dark = base.clone().multiplyScalar(0.35);
+  const light = base.clone().lerp(new THREE.Color('#c39a6a'), 0.55);
+  const fibres = valueNoise(71);
+  const ring = ctx.createRadialGradient(cx, cy, irisR * 0.30, cx, cy, irisR);
+  ring.addColorStop(0, `#${light.getHexString()}`);
+  ring.addColorStop(0.45, `#${base.getHexString()}`);
+  ring.addColorStop(0.86, `#${dark.getHexString()}`);
+  ring.addColorStop(1, '#1b1008');
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, irisR, 0, Math.PI * 2);
+  ctx.clip();
+  ctx.fillStyle = ring;
+  ctx.fillRect(cx - irisR, cy - irisR, irisR * 2, irisR * 2);
+  for (let k = 0; k < 420; k++) {
+    const a = (k / 420) * Math.PI * 2 + fibres(k * 0.37, 0.5) * 0.9;
+    const r0 = irisR * (0.30 + fibres(k * 0.11, 1.7) * 0.10);
+    const r1 = irisR * (0.86 + fibres(k * 0.53, 2.3) * 0.12);
+    const shade = fibres(k * 0.19, 3.1);
+    ctx.strokeStyle = shade > 0.5 ? 'rgba(232,206,170,0.20)' : 'rgba(30,18,10,0.22)';
+    ctx.lineWidth = 1 + shade * 1.6;
     ctx.beginPath();
-    ctx.arc(cx, cy, irisR, 0, Math.PI * 2);
-    ctx.clip();
-    ctx.fillStyle = ring;
-    ctx.fillRect(cx - irisR, cy - irisR, irisR * 2, irisR * 2);
-    // Radial fibres, densest at the collarette.
-    for (let k = 0; k < 420; k++) {
-      const a = (k / 420) * Math.PI * 2 + fibres(k * 0.37, 0.5) * 0.9;
-      const r0 = irisR * (0.30 + fibres(k * 0.11, 1.7) * 0.10);
-      const r1 = irisR * (0.86 + fibres(k * 0.53, 2.3) * 0.12);
-      const shade = fibres(k * 0.19, 3.1);
-      ctx.strokeStyle = shade > 0.5 ? 'rgba(232,206,170,0.20)' : 'rgba(30,18,10,0.22)';
-      ctx.lineWidth = 1 + shade * 1.6;
-      ctx.beginPath();
-      ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
-      ctx.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
-      ctx.stroke();
+    ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
+    ctx.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
+    ctx.stroke();
   }
-  // Limbus: a dark rim, then the pupil dead centre.
   ctx.strokeStyle = '#150c05';
   ctx.lineWidth = irisR * 0.10;
   ctx.beginPath();
@@ -517,7 +505,6 @@ export function cc0EyeTextureMap(irisHex = '#6b4a2f'): THREE.Texture | null {
   ctx.arc(cx, cy, irisR * 0.33, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
-  }
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
