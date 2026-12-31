@@ -314,6 +314,15 @@ rebuild('final');
   view(angle: ViewAngle) { viewer.setView(angle); },
   clip(name: ClipName) { viewer.playClip(name); },
   lens(mm: number) { viewer.setLens(mm); },
+  /** Rotate one bone in degrees about a world axis. Used to find the rig's arm axes. */
+  poseTest(bone: string, axis: 'x' | 'y' | 'z', deg: number) {
+    const b = built?.rig.bones[bone];
+    if (!b) return 'no bone';
+    viewer.stopClip();
+    b.rotation[axis] = (deg * Math.PI) / 180;
+    b.updateMatrixWorld(true);
+    return bone + ' ' + axis + ' ' + deg;
+  },
   greybox(on: boolean) { viewer.setGreybox(on); },
   stats() { return built?.stats; },
   THREE,
