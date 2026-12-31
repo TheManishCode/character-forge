@@ -339,11 +339,11 @@ interface CardStyle {
 }
 
 const CARD_STYLES: Record<string, CardStyle> = {
-  buzz: { count: 2600, length: 0.020, lift: 0.003, width: 0.0016 },
-  'short-crop': { count: 4200, length: 0.042, lift: 0.006, width: 0.0018 },
-  'side-part': { count: 4600, length: 0.058, lift: 0.008, width: 0.0020 },
-  coils: { count: 5200, length: 0.046, lift: 0.011, width: 0.0024 },
-  long: { count: 5600, length: 0.105, lift: 0.010, width: 0.0022 },
+  buzz: { count: 6500, length: 0.012, lift: 0.002, width: 0.0026 },
+  'short-crop': { count: 9000, length: 0.026, lift: 0.004, width: 0.0032 },
+  'side-part': { count: 9000, length: 0.036, lift: 0.005, width: 0.0032 },
+  coils: { count: 8000, length: 0.030, lift: 0.008, width: 0.0040 },
+  long: { count: 9000, length: 0.062, lift: 0.006, width: 0.0034 },
 };
 
 /**
@@ -412,7 +412,10 @@ export function buildCc0HairCards(
     const dl = Math.hypot(dx, dy, dz) || 1;
     dx /= dl; dy /= dl; dz /= dl;
 
-    const length = style.length * (0.7 + 0.6 * rnd());
+    // Front strands are kept short: long ones from the front hairline drape
+    // straight over the face and read as a curtain.
+    const frontness = Math.max(0, Math.min(1, (pz - (minZ + (maxZ - minZ) * 0.45)) / Math.max(1e-5, (maxZ - minZ) * 0.45)));
+    const length = style.length * (0.7 + 0.6 * rnd()) * (1 - 0.45 * frontness);
     const width = style.width * (0.75 + 0.5 * rnd());
     const jitter = (rnd() - 0.5) * 0.006;
 
