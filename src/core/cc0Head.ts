@@ -290,9 +290,15 @@ export function baseLayerGeometry(body: THREE.BufferGeometry, L: Landmarks, thic
     rimIndex.set(i, n2);
     return n2;
   };
+  // Only the cut has a hem. The body mesh is fragmented into hundreds of
+  // shells, so every shell has its own boundary loops; heming all of them
+  // covers the figure in overlapping quads. The cut is the only boundary near
+  // the cut plane, so that is what gets joined.
+  const nearCut = (i: number) => src.getY(i) > yTop - 0.03;
   for (const [k, uses] of edgeUse) {
     if (uses !== 1) continue;
     const [ai, bi] = k.split('_').map(Number);
+    if (!nearCut(ai) || !nearCut(bi)) continue;
     const a = ai, b = bi;
     const ar = rimVertex(a), br = rimVertex(b);
     kept.push(a, ar, br);
