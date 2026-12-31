@@ -22,6 +22,9 @@ build or the demo.
 | --- | --- | --- | --- |
 | [MakeHuman base mesh](https://github.com/makehumancommunity/makehuman) (`public/base/makehuman-base.obj`) | master, base.obj | CC0 1.0 Universal (LICENSE.md section C: "the base mesh and proxies, targets and modifiers, textures, clothes, poses and expressions ... have been released under CC0 1.0 Universal"; the file header carries the same notice) | The head. Cut, welded, subdivided and fitted; the data is unmodified |
 | --- | --- | --- | --- |
+| [MPFB2 macrodetails targets](https://github.com/makehumancommunity/mpfb2) (`public/base/targets/macrodetails`) | master, 88 .target.gz files | CC0 1.0 Universal (LICENSE.ASSETS.md) | Body shape. Every preset is a blend of these measured deltas; nothing is hand-authored |
+| [MPFB2 skin overlays](https://github.com/makehumancommunity/mpfb2) (`public/base/textures`) | master, 8 files | CC0 1.0 Universal (LICENSE.ASSETS.md) | Face, eyelid, lip, ear and nail masks plus the subsurface map |
+
 | [three.js](https://threejs.org) | 0.181 | MIT | Renderer, skinning, GLB export, orbit controls, room environment |
 | [Inter](https://rsms.me/inter/) variable font (`public/fonts/inter-latin.woff2`) | latin subset, v21 | SIL Open Font License 1.1 | UI type |
 | [Monk Skin Tone Scale](https://skintone.google) swatch values | 2019, Ellis Monk / Google | CC BY 4.0 | The ten skin tones in `src/core/params.ts` |
