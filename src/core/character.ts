@@ -268,7 +268,7 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
       const gp = g.getAttribute('position') as THREE.BufferAttribute;
       const gn = g.getAttribute('normal') as THREE.BufferAttribute;
       for (let i = 0; i < gp.count; i++) {
-        gp.setXYZ(i, gp.getX(i) + gn.getX(i) * 0.0015, gp.getY(i) + gn.getY(i) * 0.0015, gp.getZ(i) + gn.getZ(i) * 0.0015);
+        gp.setXYZ(i, gp.getX(i) + gn.getX(i) * 0.0030, gp.getY(i) + gn.getY(i) * 0.0030, gp.getZ(i) + gn.getZ(i) * 0.0030);
       }
       gp.needsUpdate = true;
     }
