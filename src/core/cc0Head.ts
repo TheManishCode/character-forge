@@ -252,17 +252,20 @@ export function insideAperture(x: number, y: number, z: number, ap: EyeAperture)
 export function clipToSurface(
   geom: THREE.BufferGeometry,
   valueAt: (x: number, y: number, z: number) => number,
-): { geometry: THREE.BufferGeometry; boundary: [number, number][] } {
+): { geometry: THREE.BufferGeometry; boundary: [number, number][]; source: number[] } {
   const pos = geom.getAttribute('position') as THREE.BufferAttribute;
   const nrm = geom.getAttribute('normal') as THREE.BufferAttribute | undefined;
   const uv = geom.getAttribute('uv') as THREE.BufferAttribute | undefined;
   const idx = geom.getIndex();
   const out = new THREE.BufferGeometry();
-  if (!idx) return { geometry: out, boundary: [] };
+  if (!idx) return { geometry: out, boundary: [], source: [] };
 
   const outPos: number[] = [];
   const outNrm: number[] = [];
   const outUv: number[] = [];
+  // Which original vertex each output vertex came from, so callers can carry
+  // skin weights across the cut instead of re-deriving them.
+  const source: number[] = [];
   const map = new Map<number, number>();
   const copy = (i: number): number => {
     const seen = map.get(i);
@@ -271,6 +274,7 @@ export function clipToSurface(
     outPos.push(pos.getX(i), pos.getY(i), pos.getZ(i));
     if (nrm) outNrm.push(nrm.getX(i), nrm.getY(i), nrm.getZ(i));
     if (uv) outUv.push(uv.getX(i), uv.getY(i));
+    source.push(i);
     map.set(i, n);
     return n;
   };
@@ -298,6 +302,7 @@ export function clipToSurface(
     if (uv) {
       outUv.push(uv.getX(i) + (uv.getX(j) - uv.getX(i)) * t, uv.getY(i) + (uv.getY(j) - uv.getY(i)) * t);
     }
+    source.push(ti >= tj ? i : j);
     edgePoint.set(key, n);
     isSplitVertex.add(n);
     return n;
@@ -343,7 +348,7 @@ export function clipToSurface(
   if (outNrm.length) out.setAttribute('normal', new THREE.Float32BufferAttribute(outNrm, 3));
   if (outUv.length) out.setAttribute('uv', new THREE.Float32BufferAttribute(outUv, 2));
   out.setIndex(tri);
-  return { geometry: out, boundary };
+  return { geometry: out, boundary, source };
 }
 
 export function baseLayerGeometry(body: THREE.BufferGeometry, L: Landmarks, thickness = 0.004): THREE.BufferGeometry {
@@ -369,7 +374,7 @@ export function baseLayerGeometry(body: THREE.BufferGeometry, L: Landmarks, thic
 
   // The cut, along a line rather than along triangle edges.
   const yTop = L.shoulderY + 0.015;
-  const { geometry, boundary } = clipToSurface(shell, (_x, y) => yTop - y);
+  const { geometry, boundary, source } = clipToSurface(shell, (_x, y) => yTop - y);
 
   // The hem: every boundary vertex is joined back to the surface it came from,
   // which closes the shell onto the skin and turns the cut line into an edge.
@@ -395,8 +400,10 @@ export function baseLayerGeometry(body: THREE.BufferGeometry, L: Landmarks, thic
     return k;
   };
   const tris: number[] = Array.from(geometry.getIndex()!.array as ArrayLike<number>);
+  const rimSource: number[] = [];
   for (const [i, j] of boundary) {
     const ri = rimOf(i), rj = rimOf(j);
+    rimSource.push(source[i], source[j]);
     tris.push(i, ri, rj, i, rj, j);
   }
 
@@ -405,6 +412,16 @@ export function baseLayerGeometry(body: THREE.BufferGeometry, L: Landmarks, thic
   g.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
   if (uvs.length) g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   g.setIndex(tris);
+  // The base layer is the body's own surface, so it must deform with the same
+  // weights the body does. Without this it is skinned by distance instead, drifts
+  // against the body and sinks inside it, and the skin shows through in patches.
+  const bodySource = body.userData.sourceVertex as Int32Array | undefined;
+  if (bodySource) {
+    const src = new Int32Array(source.length + rimSource.length);
+    for (let i = 0; i < source.length; i++) src[i] = bodySource[source[i]] ?? 0;
+    for (let i = 0; i < rimSource.length; i++) src[source.length + i] = bodySource[rimSource[i]] ?? 0;
+    g.userData.sourceVertex = src;
+  }
   return g;
 }
 
