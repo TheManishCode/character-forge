@@ -8,7 +8,7 @@ import { SDFField, Vec3, polygonize } from './sdf';
 import { CharacterParams, normaliseParams, skinToneHex } from './params';
 import { Landmarks, bodyBlobs, bodyBounds, computeLandmarks } from './anatomy';
 import { HeadGeometry, buildHead } from './head';
-import { ParsedObj, buildCc0Head, buildCc0HairShell } from './cc0Head';
+import { ParsedObj, buildCc0HairCards, buildCc0Head, buildCc0HairShell } from './cc0Head';
 import { buildFoot, buildHand, handJoints } from './limbs';
 import { garmentField, garmentSpecs } from './garments';
 import { buildHair } from './hair';
@@ -176,8 +176,25 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
   // Hair.
   const hair = buildHair(p, L, head, res.hair);
   if (options.cc0Head && p.hairStyle !== 'bald') {
-    const shell = buildCc0HairShell(cc0Ref!, 0.014);
-    if (shell) addSkinned(shell, hairCapMaterial(p.hairColor), 'hair-shell', 'Head');
+    // A thin shell under the cards hides the scalp between roots; the cards
+    // themselves are what read as hair.
+    const shell = buildCc0HairShell(cc0Ref!, 0.004);
+    if (shell) {
+      const under = new THREE.Color(p.hairColor).multiplyScalar(0.6).getHexString();
+      addSkinned(shell, hairCapMaterial(`#${under}`), 'hair-shell', 'Head');
+    }
+    const cards = buildCc0HairCards(cc0Ref!, p.hairColor, p.hairStyle);
+    if (cards && cards.indices.length > 0) {
+      const geom = new THREE.BufferGeometry();
+      geom.setAttribute('position', new THREE.BufferAttribute(cards.positions, 3));
+      geom.setAttribute('normal', new THREE.BufferAttribute(cards.normals, 3));
+      geom.setAttribute('uv', new THREE.BufferAttribute(cards.uvs, 2));
+      geom.setAttribute('color', new THREE.BufferAttribute(cards.colors, 3));
+      geom.setIndex(new THREE.BufferAttribute(cards.indices, 1));
+      const alpha = strandAlphaTexture();
+      disposables.push(alpha);
+      addSkinned(geom, hairCardMaterial(alpha), 'hair-cards', 'Head');
+    }
   }
   if (hair.cap && !options.cc0Head) {
     const geom = geometryFromField(hair.cap.field, 1);
