@@ -11,7 +11,7 @@
 import { Blob, sdCapsule, sdEllipsoid, sdRoundCone, Vec3 } from './sdf';
 import { CharacterParams } from './params';
 
-export type JointName =
+export type BodyJointName =
   | 'Hips' | 'Spine' | 'Spine1' | 'Spine2' | 'Neck' | 'Head'
   | 'LeftShoulder' | 'LeftArm' | 'LeftForeArm' | 'LeftHand'
   | 'RightShoulder' | 'RightArm' | 'RightForeArm' | 'RightHand'
@@ -37,7 +37,7 @@ export interface Landmarks {
   waistDepth: number;
   hipDepth: number;
   limbR: number;
-  joints: Record<JointName, Vec3>;
+  joints: Record<BodyJointName, Vec3>;
 }
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -93,7 +93,7 @@ export function computeLandmarks(p: CharacterParams): Landmarks {
 
   const mirror = (v: Vec3): Vec3 => [-v[0], v[1], v[2]];
 
-  const joints: Record<JointName, Vec3> = {
+  const joints: Record<BodyJointName, Vec3> = {
     Hips: [0, hipY, 0],
     Spine: [0, lerp(hipY, shoulderY, 0.22), 0],
     Spine1: [0, lerp(hipY, shoulderY, 0.48), 0],
@@ -182,7 +182,7 @@ export function bodyBlobs(p: CharacterParams, L: Landmarks): Blob[] {
   add(sdCapsule(neckA, neckB, neckR), [-(neckR * 2), neckA[1] - neckR * 2, -(neckR * 2)], [neckR * 2, neckB[1] + neckR * 2, neckR * 2], k);
 
   for (const side of [-1, 1] as const) {
-    const J = (name: JointName): Vec3 => {
+    const J = (name: BodyJointName): Vec3 => {
       const j = L.joints[name];
       return [j[0] * (side < 0 ? 1 : 1), j[1], j[2]];
     };
