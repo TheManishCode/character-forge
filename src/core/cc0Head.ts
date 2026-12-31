@@ -153,6 +153,15 @@ export interface EyeAperture {
  * ball seated behind it, and the ball is flattened along the gaze axis so it
  * fills the opening flush instead of bulging out of it.
  */
+/**
+ * How much the head is narrowed laterally, crown to chin.
+ *
+ * The eye is sized from head *height*, which this does not change, so the ball
+ * and the lid opening have to be narrowed by the same factor or the whites
+ * spill out of a face that has become 8% narrower.
+ */
+export const HEAD_LATERAL = 0.92;
+
 export function eyeApertures(pos: Float32Array | number[], L: Landmarks): EyeAperture[] {
   const n = Math.floor(pos.length / 3);
   let crownY = -Infinity;
@@ -171,7 +180,7 @@ export function eyeApertures(pos: Float32Array | number[], L: Landmarks): EyeApe
   // Measured off the asset's own eye shells, which ship as separate 72-vertex
   // balls in the same file: centres at 0.171 of the head width, 14.5 mm radius.
   const eyeX = width * 0.171;
-  const radius = headH * 0.062;
+  const radius = headH * 0.062 * HEAD_LATERAL;
   const halfWidth = radius * 0.84;
   const halfHeight = headH * 0.0235;
   const squash = 0.72;
@@ -293,8 +302,8 @@ export function buildCc0BodyGeometry(parsed: ParsedObj, L: Landmarks): THREE.Buf
     const crown = L.crownY;
     const shoulder = L.shoulderY;
     const knots: [number, number][] = [
-      [crown, 0.92],                     // head breadth: 166.6 / 181
-      [chin, 0.92],                      // uniform through the head, so the jaw
+      [crown, HEAD_LATERAL],             // head breadth: 166.6 / 181
+      [chin, HEAD_LATERAL],              // uniform through the head, so the jaw
                                          // narrows with the skull and the face
                                          // does not read pointed
       [chin - hh * 0.10, 0.96],          // neck held near full width: narrowing
