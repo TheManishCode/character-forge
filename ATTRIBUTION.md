@@ -55,3 +55,20 @@ them is redistributed here.
 If you drop in a licensed scanned base through `GlbBaseProvider`, that base's
 licence governs the exported character, and it must be attributed in your own
 project. This repository's MIT licence covers the generator, not your base.
+
+## MakeHuman data files (CC0 1.0 Universal)
+
+All files under `public/base/makehuman-*` come from the MakeHuman repository and
+are CC0. MakeHuman's `LICENSE.md` section C releases "the base mesh and proxies,
+targets and modifiers, textures, clothes, poses and expressions" under CC0 1.0
+Universal, and section D makes no claim over output, exports or renderings. The
+MakeHuman application code is AGPL and none of it is used, shipped or linked here.
+
+| File | What it is | Source |
+| --- | --- | --- |
+| `makehuman-base.obj` | base body mesh, 19,158 vertices, 21,334 UVs | `makehuman/data/3dobjs/base.obj` |
+| `makehuman-weights.mhw` | the rig's own skin weights | `makehuman/data/rigs/default_weights.mhw` |
+| `makehuman-skeleton.mhskel` | bone definitions and reference frames | `makehuman/data/rigs/default.mhskel` |
+| `makehuman-eyes-lowpoly.obj` | eye mesh with cornea and anterior chamber | `makehuman/data/eyes/low-poly/low-poly.obj` |
+| `makehuman-eye-iris-brown.png` | iris map | `makehuman/data/eyes/materials/brown_eye.png` |
+| `makehuman-walk1.bvh` | walk cycle, BVH | `makehuman/data/animations/walks/walk1.bvh` |
