@@ -33,8 +33,8 @@ interface StyleDef {
 const STYLES: Record<HairStyleId, StyleDef> = {
   bald: { cap: 0, cardLength: 0, cardCount: 0, width: 0, gravity: 0, volume: 0, spread: 0, roots: 'top' },
   buzz: { cap: 0.006, cardLength: 0, cardCount: 0, width: 0, gravity: 0, volume: 0, spread: 0, roots: 'top' },
-  'short-crop': { cap: 0.012, cardLength: 0.05, cardCount: 900, width: 0.016, gravity: 0.5, volume: 0.012, spread: 0.5, roots: 'top' },
-  'side-part': { cap: 0.014, cardLength: 0.075, cardCount: 1100, width: 0.017, gravity: 0.75, volume: 0.016, spread: 0.7, roots: 'top' },
+  'short-crop': { cap: 0.008, cardLength: 0.028, cardCount: 2600, width: 0.009, gravity: 1.15, volume: 0.005, spread: 0.5, roots: 'top' },
+  'side-part': { cap: 0.009, cardLength: 0.032, cardCount: 2600, width: 0.009, gravity: 1.15, volume: 0.006, spread: 0.7, roots: 'top' },
   'curly-short': { cap: 0.02, cardLength: 0.055, cardCount: 1200, width: 0.02, gravity: 0.3, volume: 0.024, spread: 0.9, roots: 'top' },
   coils: { cap: 0.028, cardLength: 0.045, cardCount: 1400, width: 0.022, gravity: 0.2, volume: 0.032, spread: 1, roots: 'top' },
   afro: { cap: 0.055, cardLength: 0.05, cardCount: 900, width: 0.024, gravity: 0.1, volume: 0.06, spread: 1, roots: 'all' },
@@ -61,15 +61,19 @@ export function buildHair(p: CharacterParams, L: Landmarks, head: HeadGeometry, 
       const blob: Blob = { ...b, sdf: (x, y, z) => b.sdf(x, y, z) - style.cap };
       field.add(blob);
     }
-    // Scalp mask: above the hairline, further down at the back and sides.
-    const hairlineY = L.chinY + hh * 0.66;
-    const napeY = L.chinY + hh * 0.30;
-    const front = L.headCentre[2] + hh * 0.02;
+    // Scalp mask: a hairline that runs high at the forehead, drops over the
+    // temples and sits low at the nape, blended around the head so the cap has
+    // no hard vertical edge.
+    const frontY = L.chinY + hh * 0.80;
+    const sideY = L.chinY + hh * 0.58;
+    const backY = L.chinY + hh * 0.34;
+    const czHead = L.headCentre[2];
     const mask = (x: number, y: number, z: number) => {
-      const behind = z < front;
-      const limit = behind ? napeY : hairlineY;
-      const side = Math.abs(x) > L.headHeight * 0.22 && z < front + hh * 0.06;
-      const lim = side ? L.chinY + hh * 0.42 : limit;
+      const ang = Math.atan2(z - czHead, Math.abs(x) + 1e-6);
+      const t = Math.max(0, Math.min(1, (ang + Math.PI / 2) / Math.PI));
+      const lim = t < 0.5
+        ? backY + (sideY - backY) * (t / 0.5)
+        : sideY + (frontY - sideY) * ((t - 0.5) / 0.5);
       return lim - y;
     };
     field.intersect(mask, bounds);
@@ -116,9 +120,14 @@ function buildCards(p: CharacterParams, L: Landmarks, head: HeadGeometry, style:
       theta = Math.PI * (0.16 + 0.62 * u);
       phi = Math.PI * 2 * v;
     } else {
-      theta = Math.PI * (0.02 + 0.42 * Math.pow(u, 0.7));
+      theta = Math.PI * (0.02 + 0.30 * Math.pow(u, 0.7));
       phi = Math.PI * 2 * v;
     }
+    // Never root a strand on the face: skip anything below the hairline and in
+    // front of the skull, which is what made the first pass look like a curtain.
+    const probeY = centre[1] + hh * 0.42 * Math.cos(theta);
+    const probeZ = centre[2] - hh * 0.03 + depth * 0.47 * Math.sin(theta) * Math.sin(phi);
+    if (probeY < L.chinY + hh * 0.62 && probeZ > centre[2] + hh * 0.02) continue;
     const sinT = Math.sin(theta), cosT = Math.cos(theta);
     const rx = halfW * (0.99 + 0.02 * rnd());
     const ry = hh * 0.42;
@@ -150,9 +159,9 @@ function buildCards(p: CharacterParams, L: Landmarks, head: HeadGeometry, style:
       const fall = gravity * t * t * length;
       const sway = Math.sin(t * Math.PI * 2.2 + i) * length * 0.05 * (style.gravity > 0.5 ? 1 : 0.3);
       pts.push([
-        root[0] + normal[0] * (length * outward * 0.55 + lift) + partBias * t * 0.35 + sway,
-        root[1] + normal[1] * (length * outward * 0.55) + lift - fall,
-        root[2] + normal[2] * (length * outward * 0.55 + lift) - fall * 0.25,
+        root[0] + normal[0] * (length * outward * 0.30 + lift) + partBias * t * 0.2 + sway * 0.5,
+        root[1] + normal[1] * (length * outward * 0.30) + lift - fall * 1.35,
+        root[2] + normal[2] * (length * outward * 0.30 + lift) - fall * 0.5,
       ]);
     }
 
