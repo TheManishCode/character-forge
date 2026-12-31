@@ -311,8 +311,18 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
     const realEyes = options.cc0Eyes && options.cc0EyeTexture
       ? buildCc0Eyes(options.cc0Eyes, options.cc0Head, L)
       : [];
-    const sockets: { side: -1 | 1; centre: Vec3; radius: number; geometry?: THREE.BufferGeometry }[] =
-      realEyes.length > 0 ? realEyes : (cc0Eyes ?? head.eyes);
+    // The eyeball mesh comes with its own centres, but the socket we actually
+    // render is the one measured on the body mesh, so the anchor wins and the
+    // ball is scaled to it.
+    const anchors = cc0Eyes ?? head.eyes;
+    const sockets: { side: -1 | 1; centre: Vec3; radius: number; geometry?: THREE.BufferGeometry; scale?: number }[] =
+      realEyes.length > 0
+        ? realEyes.map((r) => {
+            const a = anchors.find((x) => x.side === r.side);
+            if (!a) return r;
+            return { ...r, centre: a.centre, radius: a.radius, scale: a.radius / Math.max(1e-6, r.radius) };
+          })
+        : anchors;
     for (const eye of sockets) {
       const bone = rig.bones.Head;
       const world = bone.getWorldPosition(new THREE.Vector3());
@@ -331,8 +341,9 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
         mesh.name = 'eyeball';
         // Seat the eyeball a touch proud of the socket and a little larger than
         // the raw mesh: MakeHuman's lids close over it more than ours do.
-        mesh.scale.setScalar(1.05);
-        mesh.position.z = eye.radius * 0.12;
+        const s = ('scale' in eye && eye.scale ? eye.scale : 1) * 1.02;
+        mesh.scale.setScalar(s);
+        mesh.position.z = eye.radius * 0.10;
         root.add(mesh);
         meshes.push(mesh);
         disposables.push(eye.geometry, mat);
