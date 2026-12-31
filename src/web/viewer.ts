@@ -208,7 +208,7 @@ export class Viewer {
   /** A still frame at a fixed angle, used by the README screenshots. */
   setView(angle: ViewAngle): void {
     const h = this.current?.params.height ?? 1.75;
-    const r = h * 1.9;
+    const r = h * 2.45;
     const headY = this.current ? this.current.landmarks.chinY + this.current.landmarks.headHeight * 0.5 : h * 0.9;
     const face = h * 0.42;
     const targets: Record<ViewAngle, [number, number, number]> = {
@@ -221,10 +221,10 @@ export class Viewer {
       hands: [0, h * 0.47, 0],
     };
     const positions: Record<ViewAngle, [number, number, number]> = {
-      front: [0, h * 0.62, r],
-      'three-quarter': [r * 0.62, h * 0.7, r * 0.78],
-      side: [r, h * 0.62, 0.02],
-      back: [0, h * 0.62, -r],
+      front: [0, h * 0.55, r],
+      'three-quarter': [r * 0.6, h * 0.58, r * 0.78],
+      side: [r, h * 0.55, 0.02],
+      back: [0, h * 0.55, -r],
       face: [0, headY - h * 0.02, h * 1.02],
       'face-three-quarter': [h * 0.42, headY - h * 0.02, h * 0.93],
       hands: [0, h * 0.46, h * 0.30],
