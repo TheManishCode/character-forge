@@ -18,6 +18,8 @@ export interface GarmentSpec {
   color: string;
   /** Fabric thickness in metres; outer layers sit further out. */
   thickness: number;
+  /** Trouser and short legs are built one per side so they cannot merge. */
+  side?: -1 | 1;
 }
 
 const capsuleSdf = (a: Vec3, b: Vec3, r: number) => {
@@ -115,34 +117,26 @@ function regionMask(p: CharacterParams, L: Landmarks, spec: GarmentSpec): { sdf:
     const top = L.hipY + H * 0.03;
     const hem = spec.id === 'shorts' ? L.kneeY + H * 0.09 : L.ankleY + H * 0.01;
     const half = L.hipHalf * 1.2;
-    const hips = boxSdf([0, (top + L.crotchY) / 2, 0], [half, (top - L.crotchY) / 2, L.hipDepth * 1.1], H * 0.02);
-    let mask: (x: number, y: number, z: number) => number = hips;
     const legRadius = L.hipHalf * 0.60;
-    for (const side of [-1, 1] as const) {
-      const hip: Vec3 = [side * L.joints.LeftUpLeg[0], L.joints.LeftUpLeg[1], L.joints.LeftUpLeg[2]];
-      const knee: Vec3 = [side * L.joints.LeftLeg[0], L.joints.LeftLeg[1], L.joints.LeftLeg[2]];
-      const ankle: Vec3 = [side * L.joints.LeftFoot[0], L.joints.LeftFoot[1], L.joints.LeftFoot[2]];
-      // Thigh and calf are separate capsules so the trouser follows the calf
-      // mass instead of cutting a straight line past it.
-      const upperEnd: Vec3 = spec.id === 'shorts'
-        ? [hip[0] + (knee[0] - hip[0]) * 0.45, hip[1] + (knee[1] - hip[1]) * 0.45, hip[2] + (knee[2] - hip[2]) * 0.45]
-        : [knee[0], knee[1] + H * 0.01, knee[2]];
-      const thigh = capsuleSdf(hip, upperEnd, legRadius);
-      const prevA = mask;
-      mask = (x, y, z) => sminAll(prevA(x, y, z), thigh(x, y, z), H * 0.02);
-      if (spec.id !== 'shorts') {
-        const lower = capsuleSdf([knee[0], knee[1] + H * 0.01, knee[2]], [ankle[0], hem, ankle[2]], legRadius * 0.86);
-        const prevB = mask;
-        mask = (x, y, z) => sminAll(prevB(x, y, z), lower(x, y, z), H * 0.02);
-      }
-    }
-    // Cut a gap between the legs below the crotch so trousers read as two legs
-    // instead of merging into a skirt where the capsules meet.
-    const gapTop = L.crotchY - H * 0.075;
-    const gap = boxSdf([0, (gapTop + hem) * 0.5, 0], [H * 0.006, (gapTop - hem) * 0.5, L.hipDepth * 0.34], H * 0.005);
-    const merged = mask;
-    const split = (x: number, y: number, z: number) => Math.max(merged(x, y, z), -gap(x, y, z));
-    return { sdf: split, bounds: { min: [-half * 1.5, hem - H * 0.03, -L.hipDepth * 1.6], max: [half * 1.5, top + H * 0.02, L.hipDepth * 1.6] } };
+    const side = spec.side ?? 1;
+    const hip: Vec3 = [side * L.joints.LeftUpLeg[0], L.joints.LeftUpLeg[1], L.joints.LeftUpLeg[2]];
+    const knee: Vec3 = [side * L.joints.LeftLeg[0], L.joints.LeftLeg[1], L.joints.LeftLeg[2]];
+    const ankle: Vec3 = [side * L.joints.LeftFoot[0], L.joints.LeftFoot[1], L.joints.LeftFoot[2]];
+    // One leg per garment: thigh and calf as separate capsules so the trouser
+    // follows the calf mass, and a half-hip cap that stops at the centre line.
+    const upperEnd: Vec3 = spec.id === 'shorts'
+      ? [hip[0] + (knee[0] - hip[0]) * 0.45, hip[1] + (knee[1] - hip[1]) * 0.45, hip[2] + (knee[2] - hip[2]) * 0.45]
+      : [knee[0], knee[1] + H * 0.01, knee[2]];
+    const thigh = capsuleSdf(hip, upperEnd, legRadius);
+    const lower = capsuleSdf([knee[0], knee[1] + H * 0.01, knee[2]], [ankle[0], hem, ankle[2]], legRadius * 0.86);
+    const capCentre: Vec3 = [side * L.hipHalf * 0.5, (top + L.crotchY) * 0.5, 0];
+    const cap = boxSdf(capCentre, [L.hipHalf * 0.56, (top - L.crotchY) * 0.5 + H * 0.01, L.hipDepth * 1.05], H * 0.02);
+    const mask = (x: number, y: number, z: number) => {
+      let d = Math.min(cap(x, y, z), thigh(x, y, z));
+      if (spec.id !== 'shorts') d = Math.min(d, lower(x, y, z));
+      return d;
+    };
+    return { sdf: mask, bounds: { min: [-half * 1.5, hem - H * 0.03, -L.hipDepth * 1.6], max: [half * 1.5, top + H * 0.02, L.hipDepth * 1.6] } };
   }
 
   // Shoes are generated from the foot fields, not the body.
@@ -206,7 +200,12 @@ export function garmentSpecs(p: CharacterParams): GarmentSpec[] {
     specs.push({ slot: 'outer', id: o.outer, color: o.outerColor, thickness: 0.026 });
   }
   if (o.bottom !== 'none') {
-    specs.push({ slot: 'bottom', id: o.bottom, color: o.bottomColor, thickness: 0.012 });
+    if (o.bottom === 'skirt') {
+      specs.push({ slot: 'bottom', id: o.bottom, color: o.bottomColor, thickness: 0.012 });
+    } else {
+      specs.push({ slot: 'bottom', id: o.bottom, color: o.bottomColor, thickness: 0.012, side: -1 });
+      specs.push({ slot: 'bottom', id: o.bottom, color: o.bottomColor, thickness: 0.012, side: 1 });
+    }
   }
   if (o.shoes !== 'none') {
     specs.push({ slot: 'shoes', id: o.shoes, color: o.shoesColor, thickness: 0.010 });
