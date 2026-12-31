@@ -9,7 +9,7 @@ import { CharacterParams, normaliseParams, skinToneHex } from './params';
 import { Landmarks, bodyBlobs, bodyBounds, computeLandmarks } from './anatomy';
 import { HeadGeometry, buildHead } from './head';
 import { MhWeights, skinFromMhWeights } from './mhWeights';
-import { ParsedObj, buildCc0BodyGeometry, buildCc0HairCards, buildCc0Head, buildCc0HairShell, eyeAnchorsFromBody, buildScalpShell } from './cc0Head';
+import { ParsedObj, buildCc0BodyGeometry, buildCc0HairCards, buildCc0Head, buildCc0HairShell, eyeAnchorsFromBody, buildScalpShell, buildScalpCards } from './cc0Head';
 import { buildFoot, buildHand, handJoints } from './limbs';
 import { garmentField, garmentSpecs } from './garments';
 import { buildHair } from './hair';
@@ -219,7 +219,23 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
   if (options.cc0Head && p.hairStyle !== 'bald' && options.scalpShell) {
     // Short hair as a scalp shell cut from the body mesh. Cards come later; a
     // bare cranium reads as a mannequin no matter how the skin is lit.
-    const scalp = buildScalpShell(cc0BodyGeom!, L, 0.0035);
+    const cards = buildScalpCards(cc0BodyGeom!, L, p.hairColor, 0.5);
+    if (cards) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(cards.positions, 3));
+      g.setAttribute('normal', new THREE.BufferAttribute(cards.normals, 3));
+      g.setAttribute('uv', new THREE.BufferAttribute(cards.uvs, 2));
+      g.setAttribute('color', new THREE.BufferAttribute(cards.colours, 3));
+      g.setIndex(new THREE.BufferAttribute(cards.indices, 1));
+      const mat = new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        roughness: 0.72,
+        metalness: 0,
+        side: THREE.DoubleSide,
+      });
+      addSkinned(g, mat, 'scalp-cards', 'Head');
+    }
+    const scalp = options.scalpShell ? buildScalpShell(cc0BodyGeom!, L, 0.0035) : null;
     if (scalp) {
       const scalpMat = new THREE.MeshStandardMaterial({
         color: new THREE.Color(p.hairColor).multiplyScalar(0.42),
