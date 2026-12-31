@@ -206,6 +206,16 @@ export class Viewer {
     });
   }
 
+  /** Where the camera actually is, so a capture can be checked instead of hoped for. */
+  cameraState(): { position: [number, number, number]; target: [number, number, number]; distance: number; fov: number } {
+    return {
+      position: [this.camera.position.x, this.camera.position.y, this.camera.position.z],
+      target: [this.controls.target.x, this.controls.target.y, this.controls.target.z],
+      distance: this.camera.position.distanceTo(this.controls.target),
+      fov: this.camera.fov,
+    };
+  }
+
   /** A still frame at a fixed angle, used by the README screenshots. */
   setView(angle: ViewAngle): void {
     const h = this.current?.params.height ?? 1.75;

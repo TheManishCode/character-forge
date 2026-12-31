@@ -47,6 +47,12 @@ let params: CharacterParams = loadFromHash()
     ? normaliseParams({ ...startCharacter.params, outfit: { ...startCharacter.params.outfit } })
     : { ...DEFAULT_PARAMS, outfit: { ...DEFAULT_PARAMS.outfit } });
 let built: BuiltCharacter | null = null;
+/** How many builds have finished, and at what quality. A capture is only
+ *  comparable if it waited for the last one: the draft pass is a different
+ *  mesh (fewer subdivisions), so a screenshot taken during it is not the same
+ *  figure as the final one. */
+let buildCount = 0;
+let lastQuality: Quality | null = null;
 // The CC0 head base loads once, then every rebuild uses it.
 let cc0Head: ParsedObj | null = null;
 // MakeHuman's CC0 skin weights, loaded beside the base mesh.
@@ -284,6 +290,8 @@ function rebuild(quality: Quality): void {
     const t0 = performance.now();
     const next = buildCharacter(params, { quality, cc0Head, mhWeights, cc0EyeTexture, cc0Hair, cc0Garment, cc0SssMap, cc0Overlays });
     built = next;
+    buildCount += 1;
+    lastQuality = quality;
     viewer.setCharacter(next, true);
     readout.verts.textContent = `${next.stats.vertices.toLocaleString()} vertices`;
     readout.tris.textContent = `${next.stats.triangles.toLocaleString()} triangles`;
@@ -549,6 +557,20 @@ rebuild('final');
 (window as unknown as Record<string, unknown>).characterForge = {
   get params() { return params; },
   set(next: Partial<CharacterParams>) { patch(next); },
+  /** Everything a screenshot needs before it can be trusted. */
+  settled() {
+    return {
+      building: document.body.dataset.building,
+      quality: lastQuality,
+      buildCount,
+      verts: built?.stats.vertices ?? 0,
+      tris: built?.stats.triangles ?? 0,
+      clip: viewer.activeClip() ?? null,
+      camera: viewer.cameraState(),
+    };
+  },
+  /** Stop the idle clip so two captures differ only by what was changed. */
+  still() { viewer.stopClip(); return 'still'; },
   /** Load one of the library characters by id, and say which. */
   use(id: string) { return useCharacter(id); },
   characters() { return CHARACTERS.map((c) => ({ id: c.id, name: c.name, differs: c.differs })); },
