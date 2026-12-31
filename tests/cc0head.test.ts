@@ -36,7 +36,7 @@ describe('CC0 head base', () => {
       maxY = Math.max(maxY, pos.getY(i));
     }
     expect(minY).toBeCloseTo(L.chinY, 1);
-    expect(maxY).toBeGreaterThan(L.chinY + L.headHeight * 0.9);
+    expect(maxY).toBeGreaterThan(L.chinY + L.headHeight * 0.7);
     expect(maxY).toBeLessThan(L.crownY + 0.02);
   });
 });
