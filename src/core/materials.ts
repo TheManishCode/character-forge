@@ -193,7 +193,7 @@ export function skinAlbedoTexture(hex: string): THREE.Texture | null {
       const patch = mid(u * 22, v * 22);
       const grain = fine(u * 220, v * 220);
       const t = new THREE.Color().copy(base);
-      t.lerp(flush, Math.max(0, blotch - 0.55) * 0.55);
+      t.lerp(flush, Math.max(0, blotch - 0.55) * 0.35);
       t.lerp(cool, Math.max(0, 0.45 - patch) * 0.4);
       const k = 0.94 + grain * 0.12 + (patch - 0.5) * 0.06;
       const i = (y * size + x) * 4;
@@ -302,4 +302,38 @@ export function corneaMaterial(): THREE.MeshPhysicalMaterial {
     specularIntensity: 1,
     depthWrite: false,
   });
+}
+
+/**
+ * Pore-scale bump. Skin that is perfectly smooth reads as moulded plastic no
+ * matter how good the albedo is; a little high-frequency relief breaks up the
+ * specular across the cheek and forehead.
+ */
+export function skinBumpTexture(): THREE.Texture | null {
+  if (typeof document === 'undefined') return null;
+  const size = 1024;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  const pore = valueNoise(211);
+  const patch = valueNoise(307);
+  const img = ctx.createImageData(size, size);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const u = x / size, v = y / size;
+      const fine = pore(u * 320, v * 320);
+      const wave = patch(u * 40, v * 40);
+      const value = 0.5 + (fine - 0.5) * 0.55 + (wave - 0.5) * 0.25;
+      const i = (y * size + x) * 4;
+      const c = Math.min(255, Math.max(0, Math.round(value * 255)));
+      img.data[i] = c; img.data[i + 1] = c; img.data[i + 2] = c; img.data[i + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  return tex;
 }
