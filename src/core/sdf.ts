@@ -85,6 +85,15 @@ export function sdRoundCone(a: Vec3, b: Vec3, r1: number, r2: number) {
   const ax = a[0], ay = a[1], az = a[2];
   const bax = b[0] - ax, bay = b[1] - ay, baz = b[2] - az;
   const l2 = bax * bax + bay * bay + baz * baz;
+  // Degenerate cone: two identical points would divide by zero and poison the
+  // whole field with NaNs, so fall back to a sphere.
+  if (l2 < 1e-10) {
+    const r = Math.max(r1, r2);
+    return (x: number, y: number, z: number) => {
+      const dx = x - ax, dy = y - ay, dz = z - az;
+      return Math.sqrt(dx * dx + dy * dy + dz * dz) - r;
+    };
+  }
   const rr = r1 - r2;
   const a2 = l2 - rr * rr;
   const il2 = 1 / l2;
