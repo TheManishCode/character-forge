@@ -15,7 +15,7 @@ import { buildHair } from './hair';
 import { JOINT_ORDER, JointName, Rig, buildRig, computeSkin } from './skeleton';
 import { ClipName, createClips } from './animations';
 import {
-  eyeMaterial, fabricMaterial, hairCapMaterial, hairCardMaterial,
+  eyeMaterial, irisMaterial, fabricMaterial, hairCapMaterial, hairCardMaterial,
   skinMaterial, strandAlphaTexture,
 } from './materials';
 
@@ -203,8 +203,9 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
   // with a CC0 head the sockets are empty, so they are real spheres seated on
   // the socket landmarks and parented to the eye bones.
   if (options.cc0Head) {
-    const eyeMat = eyeMaterial(irisFor(p));
-    disposables.push(eyeMat);
+    const eyeMat = eyeMaterial();
+    const irisMat = irisMaterial(irisFor(p));
+    disposables.push(eyeMat, irisMat);
     for (const eye of cc0Eyes ?? head.eyes) {
       const bone = rig.bones.Head;
       const geom = new THREE.SphereGeometry(eye.radius, 28, 20);
@@ -213,6 +214,14 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
       mesh.position.set(eye.centre[0] - world.x, eye.centre[1] - world.y, eye.centre[2] - world.z);
       mesh.name = eye.side > 0 ? 'eye-left' : 'eye-right';
       mesh.scale.set(1, 1, 0.92);
+      // The iris is a separate disc sitting just proud of the sclera and facing
+      // forward, so it stays round and centred instead of sliding off a sphere map.
+      const irisGeom = new THREE.CircleGeometry(eye.radius * 0.47, 40);
+      const irisMesh = new THREE.Mesh(irisGeom, irisMat);
+      irisMesh.position.set(0, 0, eye.radius * 1.01);
+      irisMesh.name = eye.side > 0 ? 'iris-left' : 'iris-right';
+      mesh.add(irisMesh);
+      disposables.push(irisGeom);
       bone.add(mesh);
       meshes.push(mesh);
       disposables.push(geom);
