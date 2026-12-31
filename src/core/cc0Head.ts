@@ -1247,10 +1247,8 @@ export interface ProxyFit {
   weight: Float32Array;
   /** Offset in decimetres added after interpolation. */
   offset: Float32Array;
-  /** Per-vertex multipliers for that offset, from the x/y/z_scale lines. */
-  scaleX: Float32Array;
-  scaleY: Float32Array;
-  scaleZ: Float32Array;
+  /** x/y/z_scale ranges. Their indices are BASE mesh vertices, not proxy ones. */
+  scaleRanges: { axis: number; first: number; last: number; factor: number }[];
 }
 
 /**
@@ -1289,23 +1287,11 @@ export function parseProxyFit(text: string): ProxyFit {
     wgt.push(nums[3], nums[4], nums[5]);
     off.push(nums[6], nums[7], nums[8]);
   }
-  const fitCount = idx.length / 3;
-  const scaleX = new Float32Array(fitCount).fill(1);
-  const scaleY = new Float32Array(fitCount).fill(1);
-  const scaleZ = new Float32Array(fitCount).fill(1);
-  for (const r of scales) {
-    const target = r.axis === 0 ? scaleX : r.axis === 1 ? scaleY : scaleZ;
-    const from = Math.max(0, Math.min(fitCount, r.first));
-    const to = Math.max(0, Math.min(fitCount, r.last + 1));
-    for (let v = from; v < to; v++) target[v] = r.factor;
-  }
   return {
     index: new Uint32Array(idx),
     weight: new Float32Array(wgt),
     offset: new Float32Array(off),
-    scaleX,
-    scaleY,
-    scaleZ,
+    scaleRanges: scales,
   };
 }
 
@@ -1343,9 +1329,26 @@ export function fitProxy(parsed: ParsedObj, fit: ProxyFit, base: ParsedObj): Flo
       y += bp[si * 3 + 1] * w;
       z += bp[si * 3 + 2] * w;
     }
-    out[v * 3] = x + fit.offset[pv * 3] * fit.scaleX[pv];
-    out[v * 3 + 1] = y + fit.offset[pv * 3 + 1] * fit.scaleY[pv];
-    out[v * 3 + 2] = z + fit.offset[pv * 3 + 2] * fit.scaleZ[pv];
+    // The scale ranges are base mesh vertices (the shirt's are 962..11998, far
+    // past its own 1095), so a proxy vertex takes a range's factor when the base
+    // vertex it hangs from falls inside it. Indexing them by proxy vertex, as the
+    // first attempt did, applies the factor to an unrelated slice of the garment.
+    let sx = 1, sy = 1, sz = 1;
+    let dominant = -1, dominantW = -1;
+    for (let k = 0; k < 3; k++) {
+      const w = fit.weight[pv * 3 + k];
+      if (w > dominantW) { dominantW = w; dominant = fit.index[pv * 3 + k]; }
+    }
+    for (const r of fit.scaleRanges) {
+      if (dominant >= r.first && dominant <= r.last) {
+        if (r.axis === 0) sx = r.factor;
+        else if (r.axis === 1) sy = r.factor;
+        else sz = r.factor;
+      }
+    }
+    out[v * 3] = x + fit.offset[pv * 3] * sx;
+    out[v * 3 + 1] = y + fit.offset[pv * 3 + 1] * sy;
+    out[v * 3 + 2] = z + fit.offset[pv * 3 + 2] * sz;
   }
   return out;
 }
