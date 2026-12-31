@@ -668,3 +668,79 @@ export function buildScalpShell(geom: THREE.BufferGeometry, L: Landmarks, thickn
   out.computeVertexNormals();
   return out;
 }
+
+/**
+ * Short hair as cards rooted on the body mesh's own skull. Each root gets a
+ * quad that leaves the surface along its normal and lies back toward the crown,
+ * with length, width and shade varied per card. This replaces the triangle-edge
+ * shell, whose boundary read as the rim of a wig.
+ */
+export function buildScalpCards(
+  geom: THREE.BufferGeometry,
+  L: Landmarks,
+  colour: string,
+  density = 0.55,
+): { positions: Float32Array; normals: Float32Array; uvs: Float32Array; colours: Float32Array; indices: Uint32Array } | null {
+  const pos = geom.getAttribute('position') as THREE.BufferAttribute;
+  const nrm = geom.getAttribute('normal') as THREE.BufferAttribute | undefined;
+  if (!nrm) return null;
+  const crownY = L.crownY;
+  const headH = L.headHeight;
+  const chinY = crownY - headH;
+  let frontZ = -Infinity;
+  for (let i = 0; i < pos.count; i++) {
+    if (Math.abs(pos.getY(i) - (chinY + headH * 0.5)) < headH * 0.08) frontZ = Math.max(frontZ, pos.getZ(i));
+  }
+  const base = new THREE.Color(colour);
+  const positions: number[] = [];
+  const normals: number[] = [];
+  const uvs: number[] = [];
+  const colours: number[] = [];
+  const indices: number[] = [];
+  const up = new THREE.Vector3(0, 1, 0);
+  const n = new THREE.Vector3();
+  const tangent = new THREE.Vector3();
+  const side = new THREE.Vector3();
+  let seed = 987654321;
+  const rnd = () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; };
+  const stride = Math.max(1, Math.round(1 / Math.max(0.05, density)));
+  let count = 0;
+  for (let i = 0; i < pos.count; i += stride) {
+    const y = pos.getY(i), z = pos.getZ(i);
+    if (y < chinY + headH * 0.68) continue;
+    if (z > frontZ - headH * 0.1 && y < chinY + headH * 1.0) continue;
+    n.set(nrm.getX(i), nrm.getY(i), nrm.getZ(i)).normalize();
+    if (n.y < -0.2) continue;
+    // Cards lie back and down from the root, the way short hair falls.
+    tangent.copy(n).multiplyScalar(0.55).addScaledVector(up, 0.35).normalize();
+    side.crossVectors(n, up).normalize();
+    const len = headH * (0.10 + rnd() * 0.07);
+    const width = headH * (0.012 + rnd() * 0.008);
+    const px = pos.getX(i), py = pos.getY(i), pz = pos.getZ(i);
+    const lift = 0.0015;
+    const shade = 0.55 + rnd() * 0.45;
+    const col = base.clone().multiplyScalar(shade);
+    const v0 = positions.length / 3;
+    const corners: [number, number][] = [[-1, 0], [1, 0], [1, 1], [-1, 1]];
+    for (const [s, t] of corners) {
+      const sx = side.x * s * width + tangent.x * t * len;
+      const sy = side.y * s * width + tangent.y * t * len;
+      const sz = side.z * s * width + tangent.z * t * len;
+      positions.push(px + n.x * lift + sx, py + n.y * lift + sy, pz + n.z * lift + sz);
+      normals.push(n.x, n.y, n.z);
+      uvs.push((s + 1) / 2, t);
+      colours.push(col.r, col.g, col.b);
+    }
+    indices.push(v0, v0 + 1, v0 + 2, v0, v0 + 2, v0 + 3);
+    count++;
+    if (count > 4000) break;
+  }
+  if (indices.length === 0) return null;
+  return {
+    positions: new Float32Array(positions),
+    normals: new Float32Array(normals),
+    uvs: new Float32Array(uvs),
+    colours: new Float32Array(colours),
+    indices: new Uint32Array(indices),
+  };
+}
