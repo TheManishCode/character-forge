@@ -216,26 +216,12 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
       mesh.scale.set(1, 1, 0.92);
       // The iris is a separate disc sitting just proud of the sclera and facing
       // forward, so it stays round and centred instead of sliding off a sphere map.
-      const irisGeom = new THREE.CircleGeometry(eye.radius * 0.50, 40);
+      const irisGeom = new THREE.CircleGeometry(eye.radius * 0.56, 40);
       const irisMesh = new THREE.Mesh(irisGeom, irisMat);
       irisMesh.position.set(0, 0, eye.radius * 1.01);
       irisMesh.name = eye.side > 0 ? 'iris-left' : 'iris-right';
       mesh.add(irisMesh);
       disposables.push(irisGeom);
-      // Lids: thin skin caps over the top and bottom of the ball. Without them
-      // the whole white shows and the eye reads as a doll's.
-      const lidMat = skinMaterial(skinHex, false);
-      disposables.push(lidMat);
-      const upper = new THREE.SphereGeometry(eye.radius * 1.05, 28, 14, 0, Math.PI * 2, 0, Math.PI * 0.40);
-      const lower = new THREE.SphereGeometry(eye.radius * 1.05, 28, 10, 0, Math.PI * 2, Math.PI * 0.60, Math.PI * 0.40);
-      for (const [lidGeom, name] of [[upper, 'lid-upper'], [lower, 'lid-lower']] as const) {
-        const lid = new THREE.Mesh(lidGeom, lidMat);
-        lid.name = `${name}-${eye.side > 0 ? 'left' : 'right'}`;
-        lid.scale.set(1, 1, 0.95);
-        mesh.add(lid);
-        disposables.push(lidGeom);
-        meshes.push(lid);
-      }
       bone.add(mesh);
       meshes.push(mesh);
       disposables.push(geom);
