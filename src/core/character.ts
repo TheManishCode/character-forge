@@ -14,6 +14,7 @@ import { buildFoot, buildHand, handJoints } from './limbs';
 import { garmentField, garmentSpecs } from './garments';
 import { buildHair } from './hair';
 import { buildEyeball } from './eyes';
+import { pigmentLut, pigmentSkinMaterial } from './skinPigment';
 import { JOINT_ORDER, JointName, Rig, buildRig, computeSkin } from './skeleton';
 import { ClipName, createClips } from './animations';
 import {
@@ -160,25 +161,32 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
     // gets real maps instead of one flat colour.
     const cc0Body = buildCc0BodyGeometry(options.cc0Head, L);
     cc0BodyGeom = cc0Body;
-    const albedo = skinAlbedoTexture(skinHex, options.cc0Overlays ?? null);
+    // Skin colour is pigment now, not a painted map: melanin and blood with an
+    // oxygen saturation, resolved through the published absorption data and a
+    // small LUT. The tone slider moves the melanin, so ancestry changes the
+    // colour without a different texture.
+    const albedo = skinAlbedoTexture(skinHex, options.cc0Overlays ?? null, true);
+    const lut = pigmentLutCache();
+    const pigments = {
+      melanin: 0.02 + 0.93 * Math.min(1, Math.max(0, (p.skinTone - 1) / 9)),
+      blood: 0.06,
+      oxygen: 0.7,
+    };
+    const bodyMat = pigmentSkinMaterial(lut, pigments, albedo);
+    disposables.push(bodyMat);
+    if (albedo) disposables.push(albedo);
     const rough = skinRoughnessTexture();
-    if (albedo) {
-      skinMat.map = albedo;
-      skinMat.color.set('#ffffff');
-      skinMat.roughness = 0.72;
-      disposables.push(albedo);
-    }
     if (rough) {
-      skinMat.roughnessMap = rough;
+      bodyMat.roughnessMap = rough;
       disposables.push(rough);
     }
     const bump = skinBumpTexture();
     if (bump) {
-      skinMat.bumpMap = bump;
-      skinMat.bumpScale = 0.0035;
+      bodyMat.bumpMap = bump;
+      bodyMat.bumpScale = 0.0035;
       disposables.push(bump);
     }
-    addSkinned(cc0Body, skinMat, 'body-cc0');
+    addSkinned(cc0Body, bodyMat, 'body-cc0');
     // The body carries its own head, hands and feet, so the procedural ones must
     // not be added on top of it.
     cc0Eyes = eyeApertures(cc0Body.getAttribute('position').array as Float32Array, L);
@@ -508,4 +516,11 @@ function applyFaceShading(geom: THREE.BufferGeometry, head: HeadGeometry, p: Cha
     colors[i * 3 + 2] = b;
   }
   geom.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+}
+
+/** One LUT per page: 8192 spectra, computed once. */
+let pigmentLutOnce: ReturnType<typeof pigmentLut> | null = null;
+function pigmentLutCache(): ReturnType<typeof pigmentLut> {
+  if (!pigmentLutOnce) pigmentLutOnce = pigmentLut();
+  return pigmentLutOnce;
 }

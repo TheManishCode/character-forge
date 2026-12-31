@@ -214,6 +214,7 @@ export function skinAlbedoTexture(
     toenails?: HTMLImageElement | null;
     insideMouth?: HTMLImageElement | null;
   } | null,
+  neutral = false,
 ): THREE.Texture | null {
   if (typeof document === 'undefined') return null;
   const size = 1024;
@@ -224,7 +225,9 @@ export function skinAlbedoTexture(
   if (!ctx) return null;
   // Skin is not orange. Pull the base toward a neutral, slightly desaturated
   // tone and keep the warmth in the flush, where real blood sits.
-  const base = new THREE.Color(hex).lerp(new THREE.Color('#b9a89b'), 0.34);
+  // With the pigment model the map carries detail only: the colour comes from
+  // melanin and blood in the shader, so the base is neutral here.
+  const base = neutral ? new THREE.Color('#ffffff') : new THREE.Color(hex).lerp(new THREE.Color('#b9a89b'), 0.34);
   const flush = base.clone().lerp(new THREE.Color('#a8635a'), 0.35);
   const cool = base.clone().lerp(new THREE.Color('#8d8480'), 0.30);
   const coarse = valueNoise(7);
@@ -238,8 +241,10 @@ export function skinAlbedoTexture(
       const patch = mid(u * 22, v * 22);
       const grain = fine(u * 220, v * 220);
       const t = new THREE.Color().copy(base);
-      t.lerp(flush, Math.max(0, blotch - 0.58) * 0.11);
-      t.lerp(cool, Math.max(0, 0.45 - patch) * 0.07);
+      if (!neutral) {
+        t.lerp(flush, Math.max(0, blotch - 0.58) * 0.11);
+        t.lerp(cool, Math.max(0, 0.45 - patch) * 0.07);
+      }
       const k = 0.972 + grain * 0.035 + (patch - 0.5) * 0.02;
       const i = (y * size + x) * 4;
       img.data[i] = Math.min(255, Math.round(t.r * 255 * k));
