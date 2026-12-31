@@ -15,6 +15,7 @@ build or the demo.
 | Skeleton and skin weights | `src/core/skeleton.ts` | MIT (this repository) |
 | Animation clips | `src/core/animations.ts`, authored as keyframes | MIT (this repository) |
 | Iris, hair-strand alpha textures | `src/core/materials.ts`, drawn to a canvas at runtime | MIT (this repository) |
+| Skin pigment LUT | `src/core/skinPigment.ts`, computed at start from the published absorption data below | MIT (this repository) |
 
 ## Third-party code and data
 
@@ -22,15 +23,10 @@ build or the demo.
 | --- | --- | --- | --- |
 | [MakeHuman base mesh](https://github.com/makehumancommunity/makehuman) (`public/base/makehuman-base.obj`) | master, base.obj | CC0 1.0 Universal (LICENSE.md section C: "the base mesh and proxies, targets and modifiers, textures, clothes, poses and expressions ... have been released under CC0 1.0 Universal"; the file header carries the same notice) | The head. Cut, welded, subdivided and fitted; the data is unmodified |
 | --- | --- | --- | --- |
-| [MPFB2 macrodetails targets](https://github.com/makehumancommunity/mpfb2) (`public/base/targets/macrodetails`) | master, 88 .target.gz files | CC0 1.0 Universal (LICENSE.ASSETS.md) | Body shape. Every preset is a blend of these measured deltas; nothing is hand-authored |
-| [MPFB2 skin overlays](https://github.com/makehumancommunity/mpfb2) (`public/base/textures`) | master, 8 files | CC0 1.0 Universal (LICENSE.ASSETS.md) | Face, eyelid, lip, ear and nail masks plus the subsurface map |
-
-| [MH2 CC0 human targets](https://github.com/Makehuman-2/MH2_Asset_Repository_CCO) (`public/base/targets/human`) | hm08-CC0_targets-human.zip, 249 .target files | CC0 1.0 Universal (repository licence, CC0-1.0) | Body shape, torso, pelvis, chest and head targets for the hm08 base |
-| [MH2 CC0 realistic eyes](https://github.com/Makehuman-2/MH2_Asset_Repository_CCO) (`public/base/textures/eyes`) | hm08-realistic_eyes_CC0.zip, 7 textures | CC0 1.0 Universal (repository licence, CC0-1.0) | Iris and sclera maps for the eyeball mesh |
-
-| [MH2 CC0 system assets: hair](https://github.com/Makehuman-2/MH2_Asset_Repository_CCO) (`public/base/hair`) | hm08-mh_system_CC0.zip, short01 and short04 | CC0 1.0 Universal (repository licence, CC0-1.0) | Hair proxies modelled for the hm08 skull |
-
 | [three.js](https://threejs.org) | 0.181 | MIT | Renderer, skinning, GLB export, orbit controls, room environment |
+| Melanin absorption spectrum, `mu_a = 1.70e12 * lambda^-3.48 cm^-1` | Steven L. Jacques, [OMLC](https://omlc.org/spectra/melanin/mua.html) (after Jacques and McAuliffe 1991; Jacques, Glickman and Schwartz 1996) | Published data, cited | Skin pigment model |
+| Haemoglobin molar extinction coefficients, 2 nm steps | Scott Prahl, [OMLC](https://omlc.org/spectra/hemoglobin/summary.html), compiled from data by W. B. Gratzer and N. Kollias | Published data, cited | Skin pigment model |
+| CIE 1931 2 degree standard observer, 10 nm steps | CIE | Published data, cited | Skin pigment model |
 | [Inter](https://rsms.me/inter/) variable font (`public/fonts/inter-latin.woff2`) | latin subset, v21 | SIL Open Font License 1.1 | UI type |
 | [Monk Skin Tone Scale](https://skintone.google) swatch values | 2019, Ellis Monk / Google | CC BY 4.0 | The ten skin tones in `src/core/params.ts` |
 
@@ -63,20 +59,3 @@ them is redistributed here.
 If you drop in a licensed scanned base through `GlbBaseProvider`, that base's
 licence governs the exported character, and it must be attributed in your own
 project. This repository's MIT licence covers the generator, not your base.
-
-## MakeHuman data files (CC0 1.0 Universal)
-
-All files under `public/base/makehuman-*` come from the MakeHuman repository and
-are CC0. MakeHuman's `LICENSE.md` section C releases "the base mesh and proxies,
-targets and modifiers, textures, clothes, poses and expressions" under CC0 1.0
-Universal, and section D makes no claim over output, exports or renderings. The
-MakeHuman application code is AGPL and none of it is used, shipped or linked here.
-
-| File | What it is | Source |
-| --- | --- | --- |
-| `makehuman-base.obj` | base body mesh, 19,158 vertices, 21,334 UVs | `makehuman/data/3dobjs/base.obj` |
-| `makehuman-weights.mhw` | the rig's own skin weights | `makehuman/data/rigs/default_weights.mhw` |
-| `makehuman-skeleton.mhskel` | bone definitions and reference frames | `makehuman/data/rigs/default.mhskel` |
-| `makehuman-eyes-lowpoly.obj` | eye mesh with cornea and anterior chamber | `makehuman/data/eyes/low-poly/low-poly.obj` |
-| `makehuman-eye-iris-brown.png` | iris map | `makehuman/data/eyes/materials/brown_eye.png` |
-| `makehuman-walk1.bvh` | walk cycle, BVH | `makehuman/data/animations/walks/walk1.bvh` |
