@@ -712,13 +712,21 @@ export function buildScalpCards(
   const hairlineAt = (x: number, z: number) => {
     const t = Math.max(0, Math.min(1, (z - backZ) / Math.max(1e-5, frontZ - backZ)));
     const lateral = Math.min(1, Math.abs(x) / Math.max(1e-5, maxAbsX));
-    return chinY + headH * (0.26 + 0.46 * Math.pow(t, 2.1) + 0.10 * lateral * lateral * t);
+    return chinY + headH * (0.30 + 0.42 * Math.pow(t, 2.4) + 0.10 * lateral * lateral * t);
   };
 
+  // A hairline cut by a smooth function reads as a wig cap edge, so the
+  // threshold gets a deterministic wobble: every root sits a little above or
+  // below the nominal line and the boundary breaks up into tufts.
+  const wobble = (x: number, z: number) => {
+    const s = Math.sin(x * 311.7 + z * 197.3) * 43758.5453;
+    return (s - Math.floor(s)) - 0.5;
+  };
   const roots: number[] = [];
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
-    if (y < hairlineAt(x, z)) continue;
+    const line = hairlineAt(x, z) + wobble(x, z) * headH * 0.075;
+    if (y < line) continue;
     if (nrm.getY(i) < -0.35) continue;
     roots.push(i);
   }
