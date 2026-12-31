@@ -146,3 +146,96 @@ export function eyeMaterial(): THREE.MeshPhysicalMaterial {
     metalness: 0,
   });
 }
+
+/**
+ * A skin albedo map painted in UV space. The MakeHuman base carries UVs but the
+ * CC0 texture sets are a separate download, so until they are in, this stands in
+ * for scanned albedo: a base tone broken up by low-frequency mottling, a faint
+ * flush toward the ears and nose, and fine noise at pore scale. It is not a
+ * scan and the README says so.
+ */
+function valueNoise(seed: number): (x: number, y: number) => number {
+  const grid = new Float32Array(64 * 64);
+  let s = seed;
+  for (let i = 0; i < grid.length; i++) {
+    s = (s * 1664525 + 1013904223) % 4294967296;
+    grid[i] = s / 4294967296;
+  }
+  const at = (x: number, y: number) => grid[(y & 63) * 64 + (x & 63)];
+  return (x: number, y: number) => {
+    const xi = Math.floor(x), yi = Math.floor(y);
+    const fx = x - xi, fy = y - yi;
+    const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+    const a = at(xi, yi), b = at(xi + 1, yi), c = at(xi, yi + 1), d = at(xi + 1, yi + 1);
+    return a * (1 - ux) * (1 - uy) + b * ux * (1 - uy) + c * (1 - ux) * uy + d * ux * uy;
+  };
+}
+
+export function skinAlbedoTexture(hex: string): THREE.Texture | null {
+  if (typeof document === 'undefined') return null;
+  const size = 1024;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  const base = new THREE.Color(hex);
+  const flush = base.clone().lerp(new THREE.Color('#b4614c'), 0.5);
+  const cool = base.clone().lerp(new THREE.Color('#8d7f76'), 0.35);
+  const coarse = valueNoise(7);
+  const mid = valueNoise(31);
+  const fine = valueNoise(97);
+  const img = ctx.createImageData(size, size);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const u = x / size, v = y / size;
+      const blotch = coarse(u * 6, v * 6);
+      const patch = mid(u * 22, v * 22);
+      const grain = fine(u * 220, v * 220);
+      const t = new THREE.Color().copy(base);
+      t.lerp(flush, Math.max(0, blotch - 0.55) * 0.55);
+      t.lerp(cool, Math.max(0, 0.45 - patch) * 0.4);
+      const k = 0.94 + grain * 0.12 + (patch - 0.5) * 0.06;
+      const i = (y * size + x) * 4;
+      img.data[i] = Math.min(255, Math.round(t.r * 255 * k));
+      img.data[i + 1] = Math.min(255, Math.round(t.g * 255 * k));
+      img.data[i + 2] = Math.min(255, Math.round(t.b * 255 * k));
+      img.data[i + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+/** Roughness variation: skin is oilier on the nose and forehead, drier elsewhere. */
+export function skinRoughnessTexture(): THREE.Texture | null {
+  if (typeof document === 'undefined') return null;
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  const n1 = valueNoise(11);
+  const n2 = valueNoise(53);
+  const img = ctx.createImageData(size, size);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const u = x / size, v = y / size;
+      const value = 0.45 + n1(u * 9, v * 9) * 0.2 + n2(u * 140, v * 140) * 0.08;
+      const i = (y * size + x) * 4;
+      const c = Math.min(255, Math.round(value * 255));
+      img.data[i] = c; img.data[i + 1] = c; img.data[i + 2] = c; img.data[i + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
