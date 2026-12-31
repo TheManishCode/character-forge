@@ -341,7 +341,7 @@ export function clipToSurface(
   return { geometry: out, boundary };
 }
 
-export function baseLayerGeometry(body: THREE.BufferGeometry, L: Landmarks, thickness = 0.0018): THREE.BufferGeometry {
+export function baseLayerGeometry(body: THREE.BufferGeometry, L: Landmarks, thickness = 0.004): THREE.BufferGeometry {
   const src = body.getAttribute('position') as THREE.BufferAttribute;
   const nrm = body.getAttribute('normal') as THREE.BufferAttribute;
   const uv = body.getAttribute('uv') as THREE.BufferAttribute | undefined;
@@ -1194,7 +1194,9 @@ export function buildScalpShell(geom: THREE.BufferGeometry, L: Landmarks, thickn
   // Cut along the hairline itself, not along triangle edges: a per-triangle cut
   // leaves a sawtooth of bare scalp between the cap and the hair, which reads as
   // a rust rim along the hairline.
-  const aboveHairline = clipToSurface(shell, (x, y, z) => y - (hairlineAt(x, z) + wobble(x, z) * headH * 0.05));
+  // The cap runs a little below the hairline the proxy uses, so the proxy
+  // overlaps it instead of leaving a band of bare scalp between the two.
+  const aboveHairline = clipToSurface(shell, (x, y, z) => y - (hairlineAt(x, z) - headH * 0.03 + wobble(x, z) * headH * 0.05));
   const insideSides = clipToSurface(aboveHairline.geometry, (x) => maxAbsX * 0.94 - Math.abs(x));
   const out = insideSides.geometry;
   if (!out.getIndex() || out.getIndex()!.count === 0) return null;
