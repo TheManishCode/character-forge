@@ -67,6 +67,7 @@ let cc0EyeTexture: THREE.Texture | null = null;
 let cc0Hair: { parsed: ParsedObj; texture: THREE.Texture | null; fit: ProxyFit | null } | null = null;
 let cc0Garment: { parsed: ParsedObj; texture: THREE.Texture | null; fit: ProxyFit | null } | null = null;
 let cc0Pants: { parsed: ParsedObj; texture: THREE.Texture | null; fit: ProxyFit | null } | null = null;
+let cc0Socks: { parsed: ParsedObj; texture: THREE.Texture | null; fit: ProxyFit | null } | null = null;
 /** Diagnostic switch: false mounts garments unskinned. */
 let garmentSkin_ = true;
 let garmentSubdiv = true;
@@ -190,6 +191,30 @@ async function loadCc0Base(): Promise<void> {
         }
       } catch {
         document.body.dataset.garment = 'failed';
+      }
+      try {
+        // Socks, same kit and the same three files, worn under the trousers.
+        const pDir = 'clothes/crude_low_socks/crudelowsocks';
+        const pBase = cc0Url.replace(/makehuman-base\.obj$/, pDir);
+        const pr = await fetch(`${pBase}.obj`);
+        if (pr.ok) {
+          const parsed = parseObj(await pr.text());
+          let tex: THREE.Texture | null = null;
+          try {
+            tex = await new THREE.TextureLoader().loadAsync(cc0Url.replace(/makehuman-base\.obj$/, 'clothes/crude_low_socks/CrudeLowSocksDiffuse.png'));
+            tex.colorSpace = THREE.SRGBColorSpace;
+            tex.anisotropy = 4;
+          } catch { tex = null; }
+          let fit: ProxyFit | null = null;
+          try {
+            const mr = await fetch(`${pBase}.mhclo`);
+            if (mr.ok) fit = parseProxyFit(await mr.text());
+          } catch { fit = null; }
+          cc0Socks = { parsed, texture: tex, fit };
+          document.body.dataset.socks = 'loaded';
+        }
+      } catch {
+        document.body.dataset.socks = 'failed';
       }
       try {
         // Legs, from the same kit. Same three files, same fit path.
@@ -340,7 +365,7 @@ function rebuild(quality: Quality): void {
   buildTimer = window.setTimeout(() => {
     buildTimer = null;
     const t0 = performance.now();
-    const next = buildCharacter(params, { quality, cc0Head, mhWeights, cc0EyeTexture, cc0Hair, cc0Garment, cc0Pants, cc0SssMap, cc0Overlays, noGarmentSkin: !garmentSkin_, noGarmentSubdiv: !garmentSubdiv, pushSkipBoundary });
+    const next = buildCharacter(params, { quality, cc0Head, mhWeights, cc0EyeTexture, cc0Hair, cc0Garment, cc0Pants, cc0Socks, cc0SssMap, cc0Overlays, noGarmentSkin: !garmentSkin_, noGarmentSubdiv: !garmentSubdiv, pushSkipBoundary });
     built = next;
     buildCount += 1;
     lastQuality = quality;

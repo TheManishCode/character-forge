@@ -62,6 +62,7 @@ export interface BuildOptions {
   pushSkipBoundary?: boolean;
   /** Legs from the same CC0 kit, mounted through the same .mhclo fit path. */
   cc0Pants?: { parsed: ParsedObj; texture: THREE.Texture | null; fit: ProxyFit | null } | null;
+  cc0Socks?: { parsed: ParsedObj; texture: THREE.Texture | null; fit: ProxyFit | null } | null;
   cc0EyeTexture?: THREE.Texture | null;
   /** The CC0 subsurface map, sampled in the skin's backlight term. */
   cc0SssMap?: THREE.Texture | null;
@@ -166,6 +167,7 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
   let pushMax = 0;
   let shirtGeometry: THREE.BufferGeometry | null = null;
   let pantsGeometry: THREE.BufferGeometry | null = null;
+  let socksGeometry: THREE.BufferGeometry | null = null;
   let cc0BodyGeom: THREE.BufferGeometry | null = null;
   const bounds = bodyBounds(p, L);
   const bodyField = new SDFField(bounds.min, bounds.max, res.body);
@@ -546,6 +548,59 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
   // Trousers, from the same kit and through the same fit path as the shirt:
   // .mhclo barycentric fit, skin weights from the dominant base vertex, and the
   // same 3 mm clearance. Anything the shirt gets right, this gets right.
+  if (options.cc0Head && options.cc0Socks) {
+    const { parsed, texture, fit } = options.cc0Socks;
+    const fitted = fit ? fitProxy(parsed, fit, options.cc0Head) : null;
+    const seated = fitted ? { ...parsed, positions: fitted } : parsed;
+    const norm = transformLike(seated, options.cc0Head, L.height);
+    let g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(norm.positions, 3));
+    g.setAttribute('uv', new THREE.BufferAttribute(norm.uvs, 2));
+    g.setIndex(new THREE.BufferAttribute(norm.indices, 1));
+    g.computeVertexNormals();
+    const sub = options.noGarmentSubdiv
+      ? { geometry: g, parentOf: Int32Array.from({ length: g.getAttribute('position').count }, (_, i) => i) }
+      : subdivideGarment(g);
+    g = sub.geometry;
+    g.computeVertexNormals();
+    {
+      const gp = g.getAttribute('position') as THREE.BufferAttribute;
+      const gn = g.getAttribute('normal') as THREE.BufferAttribute;
+      for (let i = 0; i < gp.count; i++) {
+        gp.setXYZ(i, gp.getX(i) + gn.getX(i) * 0.0030, gp.getY(i) + gn.getY(i) * 0.0030, gp.getZ(i) + gn.getZ(i) * 0.0030);
+      }
+      gp.needsUpdate = true;
+    }
+    if (cc0BodyGeom) { const p = pushOutsideBody(g, cc0BodyGeom, 0.006); pushMoved += p.moved; pushMax = Math.max(pushMax, p.max); }
+    if (fit && !options.noGarmentSkin) {
+      const total = g.getAttribute('position').count;
+      const src = new Int32Array(total);
+      const srcProxy = parsed.sourceVertex;
+      for (let v = 0; v < total; v++) {
+        const parent = sub.parentOf[v] ?? v;
+        const pv = srcProxy ? srcProxy[parent] : parent;
+        let best = 0;
+        let bestW = -1;
+        for (let k = 0; k < 3; k++) {
+          const w = fit.weight[pv * 3 + k];
+          if (w > bestW) { bestW = w; best = fit.index[pv * 3 + k]; }
+        }
+        src[v] = best;
+      }
+      g.userData.sourceVertex = src;
+    }
+    const mat = new THREE.MeshStandardMaterial({
+      map: texture,
+      color: new THREE.Color('#1b1f26'),
+      roughness: 0.95,
+      metalness: 0,
+      side: THREE.DoubleSide,
+    });
+    socksGeometry = g;
+    addSkinned(g, mat, 'garment-socks');
+    disposables.push(mat);
+  }
+
   if (options.cc0Head && options.cc0Pants) {
     const { parsed, texture, fit } = options.cc0Pants;
     const fitted = fit ? fitProxy(parsed, fit, options.cc0Head) : null;
@@ -603,7 +658,12 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
   // trouser waistband, and both were cleared only against the body, so the two
   // cloths intersect each other and the waistband shows through the shirt as a
   // torn band. The shirt is worn over the trousers, so it is cleared against
-  // them as well.
+  // them as well. The trousers sit over the socks by the same rule.
+  if (pantsGeometry && socksGeometry) {
+    const layered = pushOutsideBody(pantsGeometry, socksGeometry, 0.006);
+    pushMoved += layered.moved;
+    pushMax = Math.max(pushMax, layered.max);
+  }
   if (shirtGeometry && pantsGeometry) {
     const layered = pushOutsideBody(shirtGeometry, pantsGeometry, 0.006);
     pushMoved += layered.moved;
