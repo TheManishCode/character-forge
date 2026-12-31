@@ -141,7 +141,7 @@ async function shapedBase(p: CharacterParams): Promise<void> {
     document.body.dataset.macrodetails = 'no targets loaded';
     return;
   }
-  const shaped: ParsedObj = { ...cc0Head, positions: applyMacrodetails(cc0Head.positions, loaded) };
+  const shaped: ParsedObj = { ...cc0Head, positions: applyMacrodetails(cc0Head.positions, loaded, cc0Head.sourceVertex) };
   shapedCache.set(key, shaped);
   document.body.dataset.macrodetails = wants.map((w) => `${w.name}:${w.weight.toFixed(2)}`).join(',');
   cc0Head = shaped;

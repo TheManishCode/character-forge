@@ -134,20 +134,42 @@ export function muscleWeightWeights(axes: MacrodetailAxes): { name: string; weig
   return out;
 }
 
-/** Apply weighted deltas to a copy of the base positions. */
+/**
+ * Apply weighted deltas to a copy of the base positions.
+ *
+ * A target indexes the base OBJ's own vertex order. Our parsed mesh is split
+ * per texture coordinate, so a split vertex carries the original index in
+ * `sourceVertex`; the delta is resolved through that map. Applying a target by
+ * split index instead mangles the body, which is exactly what it looks like.
+ */
 export function applyMacrodetails(
   positions: Float32Array,
   targets: { delta: TargetDelta; weight: number }[],
+  sourceVertex?: Int32Array | Uint32Array,
 ): Float32Array {
-  const out = positions.slice();
+  let maxIndex = 0;
+  for (const { delta } of targets) {
+    const { index } = delta;
+    for (let i = 0; i < index.length; i++) if (index[i] > maxIndex) maxIndex = index[i];
+  }
+  const byOriginal = new Float32Array((maxIndex + 1) * 3);
   for (const { delta, weight } of targets) {
     const { index, delta: d } = delta;
     for (let i = 0; i < index.length; i++) {
       const v = index[i] * 3;
-      out[v] += d[i * 3] * weight;
-      out[v + 1] += d[i * 3 + 1] * weight;
-      out[v + 2] += d[i * 3 + 2] * weight;
+      byOriginal[v] += d[i * 3] * weight;
+      byOriginal[v + 1] += d[i * 3 + 1] * weight;
+      byOriginal[v + 2] += d[i * 3 + 2] * weight;
     }
+  }
+  const out = positions.slice();
+  const count = positions.length / 3;
+  for (let i = 0; i < count; i++) {
+    const original = sourceVertex ? sourceVertex[i] : i;
+    if (original * 3 + 2 >= byOriginal.length) continue;
+    out[i * 3] += byOriginal[original * 3];
+    out[i * 3 + 1] += byOriginal[original * 3 + 1];
+    out[i * 3 + 2] += byOriginal[original * 3 + 2];
   }
   return out;
 }
