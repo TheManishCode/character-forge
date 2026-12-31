@@ -199,7 +199,7 @@ export function buildCc0Head(parsed: ParsedObj, L: Landmarks): Cc0Head {
     }
   }
   if (!Number.isFinite(frontZ)) frontZ = targetZ + headH * 0.2;
-  const eyeRadius = headH * 0.047;
+  const eyeRadius = headH * 0.0435;
   const eyes = ([-1, 1] as const).map((side) => ({
     centre: [side * eyeX, eyeY, frontZ - eyeRadius * 0.95] as Vec3,
     radius: eyeRadius,
