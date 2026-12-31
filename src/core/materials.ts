@@ -10,14 +10,14 @@ export function skinMaterial(hex: string, vertexColors = false): THREE.MeshPhysi
   const colour = new THREE.Color(hex);
   return new THREE.MeshPhysicalMaterial({
     color: colour,
-    roughness: 0.52,
+    roughness: 0.44,
     metalness: 0,
-    clearcoat: 0.08,
-    clearcoatRoughness: 0.65,
-    sheen: 0.35,
-    sheenRoughness: 0.8,
-    sheenColor: new THREE.Color(hex).lerp(new THREE.Color('#ffffff'), 0.35),
-    specularIntensity: 0.55,
+    clearcoat: 0.14,
+    clearcoatRoughness: 0.48,
+    sheen: 0.14,
+    sheenRoughness: 0.9,
+    sheenColor: new THREE.Color(hex).lerp(new THREE.Color('#ffd9c4'), 0.5),
+    specularIntensity: 0.5,
     vertexColors,
   });
 }
