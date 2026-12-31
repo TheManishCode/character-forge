@@ -420,7 +420,7 @@ export function buildCc0HairCards(
     // straight over the face and read as a curtain.
     const frontness = Math.max(0, Math.min(1, (pz - (minZ + (maxZ - minZ) * 0.45)) / Math.max(1e-5, (maxZ - minZ) * 0.45)));
     const sideness = Math.min(1, Math.abs(px) / Math.max(1e-5, maxAbsX));
-    const length = style.length * (0.7 + 0.6 * rnd()) * (1 - 0.62 * frontness) * (1 - 0.35 * sideness);
+    const length = style.length * (0.55 + 0.9 * rnd()) * (1 - 0.70 * frontness) * (1 - 0.35 * sideness);
     const width = style.width * (0.75 + 0.5 * rnd());
     const jitter = (rnd() - 0.5) * 0.006;
 
