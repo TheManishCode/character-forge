@@ -506,6 +506,24 @@ rebuild('final');
     return bone + ' ' + axis + ' ' + deg;
   },
   greybox(on: boolean) { viewer.setGreybox(on); },
+  /** Every mesh in the build, with its triangle count and material colour. */
+  meshes() {
+    if (!built) return null;
+    const out: unknown[] = [];
+    built.root.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh) return;
+      const mat = m.material as THREE.MeshStandardMaterial;
+      const g = m.geometry;
+      out.push({
+        name: m.name,
+        tris: g.getIndex() ? g.getIndex()!.count / 3 : g.getAttribute('position').count / 3,
+        color: mat.color ? `#${mat.color.getHexString()}` : null,
+        visible: m.visible,
+      });
+    });
+    return out;
+  },
   /** The eye map's own iris radius, measured off the drawn canvas. */
   eyeMap() {
     if (!cc0EyeTexture) return null;
