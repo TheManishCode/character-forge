@@ -250,13 +250,16 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
     g.setAttribute('uv', new THREE.BufferAttribute(norm.uvs, 2));
     g.setIndex(new THREE.BufferAttribute(norm.indices, 1));
     g.computeVertexNormals();
+    // The proxy's diffuse carries its own alpha (42 percent of it is below the
+    // cut), so the silhouette is keyed rather than modelled. A tighter cut and
+    // a rougher surface stop it reading as a moulded plastic cap.
     const mat = new THREE.MeshStandardMaterial({
       map: options.cc0Hair.texture,
-      color: new THREE.Color(p.hairColor).lerp(new THREE.Color('#ffffff'), 0.55),
-      roughness: 0.55,
+      color: new THREE.Color(p.hairColor).lerp(new THREE.Color('#ffffff'), 0.35),
+      roughness: 0.88,
       metalness: 0,
       side: THREE.DoubleSide,
-      alphaTest: 0.3,
+      alphaTest: 0.45,
     });
     addSkinned(g, mat, 'hair-proxy', 'Head');
     disposables.push(mat);
