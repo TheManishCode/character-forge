@@ -28,6 +28,8 @@ build or the demo.
 | [MH2 CC0 human targets](https://github.com/Makehuman-2/MH2_Asset_Repository_CCO) (`public/base/targets/human`) | hm08-CC0_targets-human.zip, 249 .target files | CC0 1.0 Universal (repository licence, CC0-1.0) | Body shape, torso, pelvis, chest and head targets for the hm08 base |
 | [MH2 CC0 realistic eyes](https://github.com/Makehuman-2/MH2_Asset_Repository_CCO) (`public/base/textures/eyes`) | hm08-realistic_eyes_CC0.zip, 7 textures | CC0 1.0 Universal (repository licence, CC0-1.0) | Iris and sclera maps for the eyeball mesh |
 
+| [MH2 CC0 system assets: hair](https://github.com/Makehuman-2/MH2_Asset_Repository_CCO) (`public/base/hair`) | hm08-mh_system_CC0.zip, short01 and short04 | CC0 1.0 Universal (repository licence, CC0-1.0) | Hair proxies modelled for the hm08 skull |
+
 | [three.js](https://threejs.org) | 0.181 | MIT | Renderer, skinning, GLB export, orbit controls, room environment |
 | [Inter](https://rsms.me/inter/) variable font (`public/fonts/inter-latin.woff2`) | latin subset, v21 | SIL Open Font License 1.1 | UI type |
 | [Monk Skin Tone Scale](https://skintone.google) swatch values | 2019, Ellis Monk / Google | CC BY 4.0 | The ten skin tones in `src/core/params.ts` |
