@@ -606,3 +606,57 @@ export function buildCc0HairCards(
 }
 
 export const CC0_BASE_URL = '/base/makehuman-base.obj';
+
+/**
+ * A scalp shell cut from the body mesh itself: every triangle above the hairline
+ * pushed out a few millimetres along its normal. This is the short-hair base a
+ * buzz cut or stubble sits on, and it is the difference between a head and a
+ * bare cranium. Hairline is measured on this mesh, not on the fitted head.
+ */
+export function buildScalpShell(geom: THREE.BufferGeometry, L: Landmarks, thickness = 0.0035): THREE.BufferGeometry | null {
+  const pos = geom.getAttribute('position') as THREE.BufferAttribute;
+  const nrm = geom.getAttribute('normal') as THREE.BufferAttribute | undefined;
+  if (!nrm) return null;
+  const idx = geom.getIndex();
+  if (!idx) return null;
+  const crownY = L.crownY;
+  const headH = L.headHeight;
+  const chinY = crownY - headH;
+  let frontZ = -Infinity;
+  for (let i = 0; i < pos.count; i++) {
+    if (Math.abs(pos.getY(i) - (chinY + headH * 0.5)) < headH * 0.08) frontZ = Math.max(frontZ, pos.getZ(i));
+  }
+  const keep: number[] = [];
+  const map = new Map<number, number>();
+  const push = (i: number): number => {
+    const seen = map.get(i);
+    if (seen !== undefined) return seen;
+    const next = keep.length / 3;
+    keep.push(
+      pos.getX(i) + nrm.getX(i) * thickness,
+      pos.getY(i) + nrm.getY(i) * thickness,
+      pos.getZ(i) + nrm.getZ(i) * thickness,
+    );
+    map.set(i, next);
+    return next;
+  };
+  const tris: number[] = [];
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  for (let t = 0; t < idx.count; t += 3) {
+    const i0 = idx.getX(t), i1 = idx.getX(t + 1), i2 = idx.getX(t + 2);
+    a.fromBufferAttribute(pos, i0); b.fromBufferAttribute(pos, i1); c.fromBufferAttribute(pos, i2);
+    const cy = (a.y + b.y + c.y) / 3;
+    const cz = (a.z + b.z + c.z) / 3;
+    if (cy < chinY + headH * 0.66) continue;
+    // Leave the forehead and face clear: in front of the brow line the shell
+    // would read as a wig glued to the skin.
+    if (cz > frontZ - headH * 0.06 && cy < chinY + headH * 0.9) continue;
+    tris.push(push(i0), push(i1), push(i2));
+  }
+  if (tris.length === 0) return null;
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.BufferAttribute(new Float32Array(keep), 3));
+  out.setIndex(new THREE.BufferAttribute(new Uint32Array(tris), 1));
+  out.computeVertexNormals();
+  return out;
+}
