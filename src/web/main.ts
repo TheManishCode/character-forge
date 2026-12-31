@@ -33,6 +33,9 @@ let built: BuiltCharacter | null = null;
 let cc0Head: ParsedObj | null = null;
 // MakeHuman's CC0 skin weights, loaded beside the base mesh.
 let mhWeights: MhWeights | null = null;
+// MakeHuman's own eyeballs and their sclera/iris texture.
+let cc0Eyes: ParsedObj | null = null;
+let cc0EyeTexture: THREE.Texture | null = null;
 
 const cc0Url = (import.meta.env.VITE_CC0_BASE as string | undefined) ?? `${import.meta.env.BASE_URL}base/makehuman-base.obj`;
 const cc0Fallbacks = [cc0Url];
@@ -49,6 +52,20 @@ async function loadCc0Base(): Promise<void> {
       if (!text.startsWith('#') && !text.includes(' v ')) { problems.push(`bad body ${url.slice(0, 60)}`); continue; }
       cc0Head = parseObj(text);
       document.body.dataset.cc0 = 'loaded';
+      const eyeUrl = cc0Url.replace(/makehuman-base\.obj$/, 'makehuman-eyes-lowpoly.obj');
+      try {
+        const er = await fetch(eyeUrl);
+        if (er.ok) {
+          cc0Eyes = parseObj(await er.text());
+          const texUrl = cc0Url.replace(/makehuman-base\.obj$/, 'makehuman-eye-iris-brown.png');
+          cc0EyeTexture = await new THREE.TextureLoader().loadAsync(texUrl);
+          cc0EyeTexture.colorSpace = THREE.SRGBColorSpace;
+          cc0EyeTexture.anisotropy = 4;
+          document.body.dataset.eyes = 'loaded';
+        }
+      } catch {
+        document.body.dataset.eyes = 'failed';
+      }
       try {
         const wr = await fetch(weightsUrl);
         if (wr.ok) {
@@ -79,7 +96,7 @@ function rebuild(quality: Quality): void {
   buildTimer = window.setTimeout(() => {
     buildTimer = null;
     const t0 = performance.now();
-    const next = buildCharacter(params, { quality, cc0Head, mhWeights });
+    const next = buildCharacter(params, { quality, cc0Head, mhWeights, cc0Eyes, cc0EyeTexture });
     built = next;
     viewer.setCharacter(next, true);
     readout.verts.textContent = `${next.stats.vertices.toLocaleString()} vertices`;
