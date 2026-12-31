@@ -287,40 +287,26 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
 
   // Hair.
   const hair = buildHair(p, L, head, res.hair);
-  if (options.cc0Head && options.cc0Hair && p.hairStyle !== 'bald') {
-    // The proxy is fitted through its .mhclo: each hair vertex hangs from three
-    // base vertices with barycentric weights plus an offset, so it sits on the
-    // skull we actually render, shaped base and all.
-    // Hair keeps its offsets unscaled: scaling them stands the proxy's strands up
-    // off the skull and puts spikes on the crown.
-    const fitted = options.cc0Hair.fit
-      ? fitProxy(options.cc0Hair.parsed, options.cc0Hair.fit, options.cc0Head, false)
-      : null;
-    const seated = fitted
-      ? { ...options.cc0Hair.parsed, positions: fitted }
-      : options.cc0Hair.parsed;
-    const norm = transformLike(seated, options.cc0Head, L.height);
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(norm.positions, 3));
-    g.setAttribute('uv', new THREE.BufferAttribute(norm.uvs, 2));
-    g.setIndex(new THREE.BufferAttribute(norm.indices, 1));
-    g.computeVertexNormals();
-    // The proxy's diffuse carries its own alpha (42 percent of it is below the
-    // cut), so the silhouette is keyed rather than modelled. A tighter cut and
-    // a rougher surface stop it reading as a moulded plastic cap.
-    const mat = new THREE.MeshStandardMaterial({
-      map: options.cc0Hair.texture,
-      color: new THREE.Color(p.hairColor).lerp(new THREE.Color('#ffffff'), 0.35),
-      roughness: 0.88,
-      metalness: 0,
-      side: THREE.DoubleSide,
-      alphaTest: 0.45,
-    });
-    addSkinned(g, mat, 'hair-proxy', 'Head');
-    disposables.push(mat);
-    // The cap goes behind the proxy as well. Without it every alpha hole in the
-    // proxy's own hairline shows bare scalp, which is the rust rim that reads
-    // along the hairline; the proxy is a shell of strands, not a solid.
+  if (options.cc0Head && p.hairStyle !== 'bald') {
+    // Cards, not the proxy. The proxy is a moulded shell: it reads as a swim cap
+    // whichever way it is seated. The cards are ribbons rooted on the scalp, each
+    // carrying a strand alpha, so the hairline breaks up and the strands catch
+    // light on their own surfaces instead of on the skull's.
+    const cards = buildScalpCards(cc0BodyGeom!, L, p.hairColor, 0.9, p.hairStyle);
+    if (cards) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(cards.positions, 3));
+      g.setAttribute('normal', new THREE.BufferAttribute(cards.normals, 3));
+      g.setAttribute('uv', new THREE.BufferAttribute(cards.uvs, 2));
+      g.setAttribute('color', new THREE.BufferAttribute(cards.colours, 3));
+      g.setIndex(new THREE.BufferAttribute(cards.indices, 1));
+      const alpha = strandAlphaTexture();
+      const mat = hairCardMaterial(alpha);
+      addSkinned(g, mat, 'hair-cards', 'Head');
+      disposables.push(mat, alpha);
+    }
+    // The scalp shell stays behind the cards: it is what stops the gaps between
+    // strands showing bare skin as a pale rim along the hairline.
     const cap = (options.scalpShell ?? true) ? buildScalpShell(cc0BodyGeom!, L, 0.0022) : null;
     if (cap) {
       const capMat = new THREE.MeshStandardMaterial({
@@ -329,34 +315,6 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
         metalness: 0,
       });
       addSkinned(cap, capMat, 'scalp', 'Head');
-    }
-  } else if (options.cc0Head && p.hairStyle !== 'bald') {
-    // Short hair as a scalp shell cut from the body mesh. Cards come later; a
-    // bare cranium reads as a mannequin no matter how the skin is lit.
-    const cards = buildScalpCards(cc0BodyGeom!, L, p.hairColor, 0.5, p.hairStyle);
-    if (cards) {
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.BufferAttribute(cards.positions, 3));
-      g.setAttribute('normal', new THREE.BufferAttribute(cards.normals, 3));
-      g.setAttribute('uv', new THREE.BufferAttribute(cards.uvs, 2));
-      g.setAttribute('color', new THREE.BufferAttribute(cards.colours, 3));
-      g.setIndex(new THREE.BufferAttribute(cards.indices, 1));
-      const mat = new THREE.MeshStandardMaterial({
-        vertexColors: true,
-        roughness: 0.72,
-        metalness: 0,
-        side: THREE.DoubleSide,
-      });
-      addSkinned(g, mat, 'scalp-cards', 'Head');
-    }
-    const scalp = (options.scalpShell ?? true) ? buildScalpShell(cc0BodyGeom!, L, 0.0022) : null;
-    if (scalp) {
-      const scalpMat = new THREE.MeshStandardMaterial({
-        color: new THREE.Color(p.hairColor).multiplyScalar(0.30),
-        roughness: 0.86,
-        metalness: 0,
-      });
-      addSkinned(scalp, scalpMat, 'scalp', 'Head');
     }
   }
   if (hair.cap && !options.cc0Head) {
