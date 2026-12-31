@@ -30,15 +30,30 @@ let params: CharacterParams = loadFromHash() ?? { ...DEFAULT_PARAMS, outfit: { .
 let built: BuiltCharacter | null = null;
 // The CC0 head base loads once, then every rebuild uses it.
 let cc0Head: ParsedObj | null = null;
-fetch(`${import.meta.env.BASE_URL}base/makehuman-base.obj`)
-  .then((r) => (r.ok ? r.text() : Promise.reject(new Error(String(r.status)))))
-  .then((text) => {
-    cc0Head = parseObj(text);
-    rebuild('final');
-  })
-  .catch(() => {
-    // Falls back to the procedural head; the demo still works.
-  });
+const cc0Url = (import.meta.env.VITE_CC0_BASE as string | undefined) ?? `${import.meta.env.BASE_URL}base/makehuman-base.obj`;
+const cc0Fallbacks = [cc0Url];
+const rawParts = cc0Url.match(/^https:\/\/raw\.githubusercontent\.com\/([^/]+)\/([^/]+)\/([^/]+)\/(.+)$/);
+if (rawParts) cc0Fallbacks.push(`https://cdn.jsdelivr.net/gh/${rawParts[1]}/${rawParts[2]}@${rawParts[3]}/${rawParts[4]}`);
+async function loadCc0Base(): Promise<void> {
+  const problems: string[] = [];
+  for (const url of cc0Fallbacks) {
+    try {
+      const r = await fetch(url);
+      if (!r.ok) { problems.push(`${r.status} ${url.slice(0, 60)}`); continue; }
+      const text = await r.text();
+      if (!text.startsWith('#') && !text.includes(' v ')) { problems.push(`bad body ${url.slice(0, 60)}`); continue; }
+      cc0Head = parseObj(text);
+      document.body.dataset.cc0 = 'loaded';
+      rebuild('final');
+      return;
+    } catch (err) {
+      problems.push(`${String(err).slice(0, 60)} ${url.slice(0, 40)}`);
+    }
+  }
+  // Falls back to the procedural head; the demo still works.
+  document.body.dataset.cc0 = `failed: ${problems.join(' | ')}`;
+}
+void loadCc0Base();
 let buildTimer: number | null = null;
 let pendingQuality: Quality = 'final';
 let lastPreset = 'average';
