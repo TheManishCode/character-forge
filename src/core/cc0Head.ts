@@ -340,8 +340,8 @@ interface CardStyle {
 
 const CARD_STYLES: Record<string, CardStyle> = {
   buzz: { count: 6500, length: 0.012, lift: 0.002, width: 0.0026 },
-  'short-crop': { count: 9000, length: 0.026, lift: 0.004, width: 0.0032 },
-  'side-part': { count: 9000, length: 0.036, lift: 0.005, width: 0.0032 },
+  'short-crop': { count: 11000, length: 0.026, lift: 0.006, width: 0.0032 },
+  'side-part': { count: 11000, length: 0.036, lift: 0.006, width: 0.0032 },
   coils: { count: 8000, length: 0.030, lift: 0.008, width: 0.0040 },
   long: { count: 9000, length: 0.062, lift: 0.006, width: 0.0034 },
 };
@@ -395,7 +395,11 @@ export function buildCc0HairCards(
 
   for (let c = 0; c < style.count; c++) {
     const vi = roots[Math.floor(rnd() * roots.length)];
-    const px = pos.getX(vi), py = pos.getY(vi), pz = pos.getZ(vi);
+    const px = pos.getX(vi), pz0 = pos.getZ(vi);
+    // Nudge each root down the skull a little so the hairline edge breaks up
+    // instead of cutting a straight line across the forehead.
+    const py = pos.getY(vi) - Math.abs(rnd() - 0.5) * 0.012;
+    const pz = pz0;
     let nx = nrm.getX(vi), ny = nrm.getY(vi), nz = nrm.getZ(vi);
     const nl = Math.hypot(nx, ny, nz) || 1;
     nx /= nl; ny /= nl; nz /= nl;
