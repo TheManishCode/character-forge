@@ -327,7 +327,7 @@ function makeHairline(minY: number, h: number, backZ: number, frontZ: number, ma
   return (x: number, z: number): number => {
     const t = Math.max(0, Math.min(1, (z - backZ) / Math.max(1e-5, frontZ - backZ)));
     const lateral = Math.min(1, Math.abs(x) / Math.max(1e-5, maxAbsX));
-    return minY + h * (0.30 + 0.44 * Math.pow(t, 1.7) + 0.07 * lateral * t * t);
+    return minY + h * (0.30 + 0.50 * Math.pow(t, 1.7) + 0.07 * lateral * t * t);
   };
 }
 
@@ -415,7 +415,8 @@ export function buildCc0HairCards(
     // Front strands are kept short: long ones from the front hairline drape
     // straight over the face and read as a curtain.
     const frontness = Math.max(0, Math.min(1, (pz - (minZ + (maxZ - minZ) * 0.45)) / Math.max(1e-5, (maxZ - minZ) * 0.45)));
-    const length = style.length * (0.7 + 0.6 * rnd()) * (1 - 0.45 * frontness);
+    const sideness = Math.min(1, Math.abs(px) / Math.max(1e-5, maxAbsX));
+    const length = style.length * (0.7 + 0.6 * rnd()) * (1 - 0.62 * frontness) * (1 - 0.35 * sideness);
     const width = style.width * (0.75 + 0.5 * rnd());
     const jitter = (rnd() - 0.5) * 0.006;
 
