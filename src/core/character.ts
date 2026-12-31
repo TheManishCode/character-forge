@@ -157,7 +157,7 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
     const bump = skinBumpTexture();
     if (bump) {
       skinMat.bumpMap = bump;
-      skinMat.bumpScale = 0.06;
+      skinMat.bumpScale = 0.008;
       disposables.push(bump);
     }
     addSkinned(cc0Body, skinMat, 'body-cc0');
@@ -235,10 +235,10 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
       });
       addSkinned(g, mat, 'scalp-cards', 'Head');
     }
-    const scalp = (options.scalpShell ?? true) ? buildScalpShell(cc0BodyGeom!, L, 0.0035) : null;
+    const scalp = (options.scalpShell ?? true) ? buildScalpShell(cc0BodyGeom!, L, 0.0022) : null;
     if (scalp) {
       const scalpMat = new THREE.MeshStandardMaterial({
-        color: new THREE.Color(p.hairColor).multiplyScalar(0.42),
+        color: new THREE.Color(p.hairColor).multiplyScalar(0.30),
         roughness: 0.86,
         metalness: 0,
       });
