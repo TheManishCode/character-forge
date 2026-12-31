@@ -226,7 +226,7 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
     // base vertices with barycentric weights plus an offset, so it sits on the
     // skull we actually render, shaped base and all.
     const fitted = options.cc0Hair.fit
-      ? fitProxy(options.cc0Hair.parsed.vertexCount, options.cc0Hair.fit, options.cc0Head)
+      ? fitProxy(options.cc0Hair.parsed, options.cc0Hair.fit, options.cc0Head)
       : null;
     const seated = fitted
       ? { ...options.cc0Hair.parsed, positions: fitted }

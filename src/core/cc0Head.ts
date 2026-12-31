@@ -739,41 +739,43 @@ export function parseProxyFit(text: string): ProxyFit {
   };
 }
 
-/** Place a proxy's vertices on the base mesh through its .mhclo fit. */
-export function fitProxy(
-  vertexCount: number,
-  fit: ProxyFit,
-  base: ParsedObj,
-): Float32Array | null {
-  if (fit.index.length !== vertexCount * 3) return null;
+/**
+ * Place a proxy's vertices on the base mesh through its .mhclo fit. Both the fit
+ * and our meshes are split per texture coordinate, so both sides are resolved
+ * back to the OBJ's own vertex order before anything is interpolated.
+ */
+export function fitProxy(parsed: ParsedObj, fit: ProxyFit, base: ParsedObj): Float32Array | null {
+  const fitCount = fit.index.length / 3;
+  if (fitCount === 0) return null;
   const bp = base.positions;
-  // The fit indexes the base OBJ's own vertex order; our mesh is split per
-  // texture coordinate, so each original index is resolved to one split vertex.
-  const src = base.sourceVertex;
+  const srcBase = base.sourceVertex;
   let maxOriginal = base.vertexCount - 1;
-  if (src) for (let i = 0; i < src.length; i++) if (src[i] > maxOriginal) maxOriginal = src[i];
+  if (srcBase) for (let i = 0; i < srcBase.length; i++) if (srcBase[i] > maxOriginal) maxOriginal = srcBase[i];
   const toSplit = new Int32Array(maxOriginal + 1).fill(-1);
   for (let i = 0; i < base.vertexCount; i++) {
-    const o = src ? src[i] : i;
+    const o = srcBase ? srcBase[i] : i;
     if (toSplit[o] < 0) toSplit[o] = i;
   }
-  const count = maxOriginal + 1;
-  const out = new Float32Array(vertexCount * 3);
-  for (let v = 0; v < vertexCount; v++) {
+  const srcProxy = parsed.sourceVertex;
+  const count = parsed.vertexCount;
+  const out = new Float32Array(count * 3);
+  for (let v = 0; v < count; v++) {
+    const pv = srcProxy ? srcProxy[v] : v;
+    if (pv >= fitCount) return null;
     let x = 0, y = 0, z = 0;
     for (let k = 0; k < 3; k++) {
-      const bi = fit.index[v * 3 + k];
-      const w = fit.weight[v * 3 + k];
-      if (bi >= count) return null;
+      const bi = fit.index[pv * 3 + k];
+      const w = fit.weight[pv * 3 + k];
+      if (bi > maxOriginal) return null;
       const si = toSplit[bi];
       if (si < 0) return null;
       x += bp[si * 3] * w;
       y += bp[si * 3 + 1] * w;
       z += bp[si * 3 + 2] * w;
     }
-    out[v * 3] = x + fit.offset[v * 3];
-    out[v * 3 + 1] = y + fit.offset[v * 3 + 1];
-    out[v * 3 + 2] = z + fit.offset[v * 3 + 2];
+    out[v * 3] = x + fit.offset[pv * 3];
+    out[v * 3 + 1] = y + fit.offset[pv * 3 + 1];
+    out[v * 3 + 2] = z + fit.offset[pv * 3 + 2];
   }
   return out;
 }
