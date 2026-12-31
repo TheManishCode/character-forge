@@ -191,7 +191,25 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
     addSkinned(geom, hairCardMaterial(alpha), 'hair-cards', 'Head');
   }
 
-  // Eyes are part of the head field and tinted there, so nothing can bury them.
+  // Eyes. With the procedural head they are part of the field and tinted there;
+  // with a CC0 head the sockets are empty, so they are real spheres seated on
+  // the socket landmarks and parented to the eye bones.
+  if (options.cc0Head) {
+    const eyeMat = eyeMaterial(irisFor(p));
+    disposables.push(eyeMat);
+    for (const eye of head.eyes) {
+      const bone = rig.bones[eye.side > 0 ? 'RightEye' : 'LeftEye'] ?? rig.bones.Head;
+      const geom = new THREE.SphereGeometry(eye.radius * 0.92, 24, 18);
+      const mesh = new THREE.Mesh(geom, eyeMat);
+      const world = bone.getWorldPosition(new THREE.Vector3());
+      mesh.position.set(eye.centre[0] - world.x, eye.centre[1] - world.y, eye.centre[2] + 0.004 - world.z);
+      mesh.name = eye.side > 0 ? 'eye-left' : 'eye-right';
+      mesh.scale.set(1, 1, 0.92);
+      bone.add(mesh);
+      meshes.push(mesh);
+      disposables.push(geom);
+    }
+  }
 
   let vertices = 0;
   let triangles = 0;
