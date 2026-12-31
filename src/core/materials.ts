@@ -6,9 +6,9 @@
 
 import * as THREE from 'three';
 
-export function skinMaterial(hex: string, vertexColors = false): THREE.MeshPhysicalMaterial {
+export function skinMaterial(hex: string, vertexColors = false, scatter = false): THREE.MeshPhysicalMaterial {
   const colour = new THREE.Color(hex);
-  return new THREE.MeshPhysicalMaterial({
+  const mat = new THREE.MeshPhysicalMaterial({
     color: colour,
     roughness: 0.44,
     metalness: 0,
@@ -20,6 +20,23 @@ export function skinMaterial(hex: string, vertexColors = false): THREE.MeshPhysi
     specularIntensity: 0.5,
     vertexColors,
   });
+  if (scatter) {
+    // A backlight term standing in for subsurface scattering. three.js has no
+    // scattering model in MeshPhysicalMaterial any more, so thin, edge-on areas
+    // (ears, nostril wings, the shadow side of the nose) get a warm rim term
+    // where light would otherwise be lost. It is an approximation and the README
+    // says so.
+    mat.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <lights_fragment_end>',
+        `#include <lights_fragment_end>
+         float scatterRim = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 2.4);
+         outgoingLight += vec3(0.62, 0.20, 0.14) * scatterRim * 0.30;`,
+      );
+    };
+    mat.customProgramCacheKey = () => 'skin-scatter';
+  }
+  return mat;
 }
 
 export function fabricMaterial(hex: string): THREE.MeshStandardMaterial {
@@ -193,9 +210,9 @@ export function skinAlbedoTexture(hex: string): THREE.Texture | null {
       const patch = mid(u * 22, v * 22);
       const grain = fine(u * 220, v * 220);
       const t = new THREE.Color().copy(base);
-      t.lerp(flush, Math.max(0, blotch - 0.55) * 0.35);
-      t.lerp(cool, Math.max(0, 0.45 - patch) * 0.4);
-      const k = 0.94 + grain * 0.12 + (patch - 0.5) * 0.06;
+      t.lerp(flush, Math.max(0, blotch - 0.55) * 0.12);
+      t.lerp(cool, Math.max(0, 0.45 - patch) * 0.12);
+      const k = 0.975 + grain * 0.04 + (patch - 0.5) * 0.015;
       const i = (y * size + x) * 4;
       img.data[i] = Math.min(255, Math.round(t.r * 255 * k));
       img.data[i + 1] = Math.min(255, Math.round(t.g * 255 * k));
@@ -323,9 +340,9 @@ export function skinBumpTexture(): THREE.Texture | null {
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
       const u = x / size, v = y / size;
-      const fine = pore(u * 320, v * 320);
+      const fine = pore(u * 900, v * 900);
       const wave = patch(u * 40, v * 40);
-      const value = 0.5 + (fine - 0.5) * 0.55 + (wave - 0.5) * 0.25;
+      const value = 0.5 + (fine - 0.5) * 0.14 + (wave - 0.5) * 0.06;
       const i = (y * size + x) * 4;
       const c = Math.min(255, Math.max(0, Math.round(value * 255)));
       img.data[i] = c; img.data[i + 1] = c; img.data[i + 2] = c; img.data[i + 3] = 255;
