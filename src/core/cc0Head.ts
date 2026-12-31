@@ -119,7 +119,7 @@ export function eyeAnchorsFromBody(geom: THREE.BufferGeometry, L: Landmarks): { 
   if (!Number.isFinite(frontZ)) frontZ = headH * 0.16;
   const radius = headH * 0.0435;
   return ([-1, 1] as const).map((side) => ({
-    centre: [side * eyeX, eyeY, frontZ - radius * 0.95] as Vec3,
+    centre: [side * eyeX, eyeY, frontZ - radius * 1.15] as Vec3,
     radius,
     side,
   }));
