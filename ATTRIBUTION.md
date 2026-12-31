@@ -22,6 +22,7 @@ build or the demo.
 | Item | Version | Licence | Use |
 | --- | --- | --- | --- |
 | [MakeHuman base mesh](https://github.com/makehumancommunity/makehuman) (`public/base/makehuman-base.obj`) | master, base.obj | CC0 1.0 Universal (LICENSE.md section C: "the base mesh and proxies, targets and modifiers, textures, clothes, poses and expressions ... have been released under CC0 1.0 Universal"; the file header carries the same notice) | The head. Cut, welded, subdivided and fitted; the data is unmodified |
+| [MH2 CC0 asset repository](https://github.com/Makehuman-2/MH2_Asset_Repository_CCO), crude kit volume 1 (`public/base/clothes/male_crude_tshirt`, `crude_female_tshirt`) | release tag CC0, `hm08-crude_kit_CC0.zip` | CC0 1.0 Universal. Checked in the pack itself: the repository's `LICENSE` is the full CC0 1.0 legal text and the kit's own README says "The models are CC0. You are free to use them to learn and create with as you see fit." | Garment meshes, worn as supplied; our parameters drive the body they are fitted to |
 | --- | --- | --- | --- |
 | [three.js](https://threejs.org) | 0.181 | MIT | Renderer, skinning, GLB export, orbit controls, room environment |
 | Melanin absorption spectrum, `mu_a = 1.70e12 * lambda^-3.48 cm^-1` | Steven L. Jacques, [OMLC](https://omlc.org/spectra/melanin/mua.html) (after Jacques and McAuliffe 1991; Jacques, Glickman and Schwartz 1996) | Published data, cited | Skin pigment model |
