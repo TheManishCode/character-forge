@@ -704,6 +704,37 @@ export function transformLike(parsed: ParsedObj, base: ParsedObj, heightMetres: 
   return { ...parsed, positions: out };
 }
 
+/**
+ * Seat a hair proxy on the skull. The proxy is authored in the base mesh's
+ * space, but its lowest row sits above the crown rather than at the hairline,
+ * so it is shifted down until its bottom edge lands where a hairline sits: a
+ * little under half a head height below the crown.
+ */
+export function seatHairProxy(parsed: ParsedObj, base: ParsedObj, L: Landmarks): ParsedObj {
+  const bp = base.positions;
+  let minY = Infinity, maxY = -Infinity;
+  for (let i = 1; i < bp.length; i += 3) {
+    if (bp[i] < minY) minY = bp[i];
+    if (bp[i] > maxY) maxY = bp[i];
+  }
+  const p = parsed.positions;
+  let hairMin = Infinity;
+  for (let i = 1; i < p.length; i += 3) if (p[i] < hairMin) hairMin = p[i];
+  // The base spans (maxY - minY) decimetres for the whole figure, so one metre
+  // is (maxY - minY) / L.height decimetres.
+  const dmPerMetre = (maxY - minY) / Math.max(0.5, L.height);
+  const headHDecim = L.headHeight * dmPerMetre;
+  const targetBottom = maxY - headHDecim * 0.45;
+  const shift = targetBottom - hairMin;
+  const out = new Float32Array(p.length);
+  for (let i = 0; i < p.length; i += 3) {
+    out[i] = p[i];
+    out[i + 1] = p[i + 1] + shift;
+    out[i + 2] = p[i + 2];
+  }
+  return { ...parsed, positions: out };
+}
+
 export const CC0_BASE_URL = '/base/makehuman-base.obj';
 
 /**
