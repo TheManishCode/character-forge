@@ -79,7 +79,13 @@ export function normaliseBase(parsed: ParsedObj, heightMetres: number): ParsedOb
  * Cut the head off the normalised base and fit it to our landmarks: same chin
  * height, same head height, centred on the neck.
  */
-export function buildCc0Head(parsed: ParsedObj, L: Landmarks): { geometry: THREE.BufferGeometry; bounds: { min: Vec3; max: Vec3 } } {
+export interface Cc0Head {
+  geometry: THREE.BufferGeometry;
+  bounds: { min: Vec3; max: Vec3 };
+  eyes: { centre: Vec3; radius: number; side: -1 | 1 }[];
+}
+
+export function buildCc0Head(parsed: ParsedObj, L: Landmarks): Cc0Head {
   const base = normaliseBase(parsed, L.height);
   const p = base.positions;
   const idx = base.indices;
@@ -174,9 +180,36 @@ export function buildCc0Head(parsed: ParsedObj, L: Landmarks): { geometry: THREE
     nMinY = Math.min(nMinY, welded.array[i] as number);
     nMaxY = Math.max(nMaxY, welded.array[i] as number);
   }
+  // Eye anchors from the fitted head itself: the sockets are not where our
+  // procedural landmarks put them once the base is rescaled.
+  const fitPos = geometry.getAttribute('position') as THREE.BufferAttribute;
+  let fMinX = Infinity, fMaxX = -Infinity, fMinY2 = Infinity, fMaxY2 = -Infinity;
+  for (let i = 0; i < fitPos.count; i++) {
+    fMinX = Math.min(fMinX, fitPos.getX(i)); fMaxX = Math.max(fMaxX, fitPos.getX(i));
+    fMinY2 = Math.min(fMinY2, fitPos.getY(i)); fMaxY2 = Math.max(fMaxY2, fitPos.getY(i));
+  }
+  const headH = fMaxY2 - fMinY2;
+  const eyeY = fMinY2 + headH * 0.47;
+  const eyeX = (fMaxX - fMinX) * 0.21;
+  // Front surface at eye height, taken from the vertices near that band.
+  let frontZ = -Infinity;
+  for (let i = 0; i < fitPos.count; i++) {
+    if (Math.abs(fitPos.getY(i) - eyeY) < headH * 0.06 && Math.abs(Math.abs(fitPos.getX(i)) - eyeX) < headH * 0.08) {
+      frontZ = Math.max(frontZ, fitPos.getZ(i));
+    }
+  }
+  if (!Number.isFinite(frontZ)) frontZ = targetZ + headH * 0.2;
+  const eyeRadius = headH * 0.055;
+  const eyes = ([-1, 1] as const).map((side) => ({
+    centre: [side * eyeX, eyeY, frontZ - eyeRadius * 0.55] as Vec3,
+    radius: eyeRadius,
+    side,
+  }));
+
   return {
     geometry,
     bounds: { min: [-0.12, nMinY, targetZ - 0.14], max: [0.12, nMaxY, targetZ + 0.14] },
+    eyes,
   };
 }
 
