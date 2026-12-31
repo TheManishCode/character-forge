@@ -172,7 +172,7 @@ export function eyeApertures(pos: Float32Array | number[], L: Landmarks): EyeApe
   // balls in the same file: centres at 0.171 of the head width, 14.5 mm radius.
   const eyeX = width * 0.171;
   const radius = headH * 0.062;
-  const halfWidth = radius * 0.72;
+  const halfWidth = radius * 0.84;
   const halfHeight = headH * 0.0235;
   const squash = 0.72;
   return ([-1, 1] as const).map((side) => {
@@ -185,10 +185,10 @@ export function eyeApertures(pos: Float32Array | number[], L: Landmarks): EyeApe
     }
     zs.sort((a, b) => a - b);
     const surfaceZ = zs.length ? zs[Math.floor(zs.length * 0.5)] : headH * 0.14;
-    // Seated so the ball's cross-section at the skin is wider than the
-    // opening: the lids then cut the eyeball, and the cut edge has something
-    // behind it instead of daylight.
-    const depth = radius * 0.59;
+    // Seated so the ball's cross-section at the skin exactly fills the
+    // opening. Pulling it further back shrank the iris to a dark dot inside a
+    // white almond; pushing it forward stands the eye proud of the lid.
+    const depth = Math.sqrt(Math.max(1e-6, radius * radius - halfWidth * halfWidth));
     return {
       side,
       centre: [side * eyeX, eyeY, surfaceZ - depth + 0.0005] as Vec3,
