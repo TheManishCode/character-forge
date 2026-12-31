@@ -627,13 +627,7 @@ export function buildScalpShell(geom: THREE.BufferGeometry, L: Landmarks, thickn
   if (!nrm) return null;
   const idx = geom.getIndex();
   if (!idx) return null;
-  const crownY = L.crownY;
-  const headH = L.headHeight;
-  const chinY = crownY - headH;
-  let frontZ = -Infinity;
-  for (let i = 0; i < pos.count; i++) {
-    if (Math.abs(pos.getY(i) - (chinY + headH * 0.5)) < headH * 0.08) frontZ = Math.max(frontZ, pos.getZ(i));
-  }
+  const { headH, maxAbsX, hairlineAt, wobble } = scalpMetrics(geom, L);
   const keep: number[] = [];
   const map = new Map<number, number>();
   const push = (i: number): number => {
@@ -654,11 +648,10 @@ export function buildScalpShell(geom: THREE.BufferGeometry, L: Landmarks, thickn
     const i0 = idx.getX(t), i1 = idx.getX(t + 1), i2 = idx.getX(t + 2);
     a.fromBufferAttribute(pos, i0); b.fromBufferAttribute(pos, i1); c.fromBufferAttribute(pos, i2);
     const cy = (a.y + b.y + c.y) / 3;
+    const cx = (a.x + b.x + c.x) / 3;
     const cz = (a.z + b.z + c.z) / 3;
-    if (cy < chinY + headH * 0.66) continue;
-    // Leave the forehead and face clear: in front of the brow line the shell
-    // would read as a wig glued to the skin.
-    if (cz > frontZ - headH * 0.12 && cy < chinY + headH * 1.02) continue;
+    if (Math.abs(cx) > maxAbsX * 0.94) continue;
+    if (cy < hairlineAt(cx, cz) + wobble(cx, cz) * headH * 0.05) continue;
     tris.push(push(i0), push(i1), push(i2));
   }
   if (tris.length === 0) return null;
@@ -675,6 +668,38 @@ export function buildScalpShell(geom: THREE.BufferGeometry, L: Landmarks, thickn
  * with length, width and shade varied per card. This replaces the triangle-edge
  * shell, whose boundary read as the rim of a wig.
  */
+/** Skull measurements and the hairline, read off the rendered mesh itself. */
+export function scalpMetrics(geom: THREE.BufferGeometry, L: Landmarks) {
+  const pos = geom.getAttribute('position') as THREE.BufferAttribute;
+  let crownY = -Infinity, minY = Infinity;
+  for (let i = 0; i < pos.count; i++) {
+    const y = pos.getY(i);
+    if (y > crownY) crownY = y;
+    if (y < minY) minY = y;
+  }
+  const headH = Math.max(0.05, L.headHeight) * Math.min(1.25, Math.max(0.85, (crownY - minY) / Math.max(1e-5, L.height)));
+  const chinY = crownY - headH;
+  let frontZ = -Infinity, backZ = Infinity, maxAbsX = 0;
+  for (let i = 0; i < pos.count; i++) {
+    const y = pos.getY(i);
+    if (y < chinY + headH * 0.5 || y > crownY - headH * 0.04) continue;
+    const z = pos.getZ(i), x = Math.abs(pos.getX(i));
+    if (z > frontZ) frontZ = z;
+    if (z < backZ) backZ = z;
+    if (x > maxAbsX) maxAbsX = x;
+  }
+  const hairlineAt = (x: number, z: number) => {
+    const u = Math.max(0, Math.min(1, (z - backZ) / Math.max(1e-5, frontZ - backZ)));
+    const lateral = Math.min(1, Math.abs(x) / Math.max(1e-5, maxAbsX));
+    return chinY + headH * (0.30 + 0.42 * Math.pow(u, 2.4) + 0.10 * lateral * lateral * u);
+  };
+  const wobble = (x: number, z: number) => {
+    const s = Math.sin(x * 311.7 + z * 197.3) * 43758.5453;
+    return (s - Math.floor(s)) - 0.5;
+  };
+  return { crownY, chinY, headH, frontZ, backZ, maxAbsX, hairlineAt, wobble };
+}
+
 export function buildScalpCards(
   geom: THREE.BufferGeometry,
   L: Landmarks,
@@ -685,46 +710,15 @@ export function buildScalpCards(
   const pos = geom.getAttribute('position') as THREE.BufferAttribute;
   const nrm = geom.getAttribute('normal') as THREE.BufferAttribute | undefined;
   if (!nrm) return null;
-
-  // Measure the skull on the mesh we actually render rather than on the
-  // landmark estimate: the MakeHuman head sits where MakeHuman put it.
-  let crownY = -Infinity, minY = Infinity;
-  for (let i = 0; i < pos.count; i++) {
-    const y = pos.getY(i);
-    if (y > crownY) crownY = y;
-    if (y < minY) minY = y;
-  }
-  const headH = Math.max(0.05, L.headHeight) * Math.min(1.25, Math.max(0.85, (crownY - minY) / Math.max(1e-5, L.height)));
-  const chinY = crownY - headH;
-
-  let frontZ = -Infinity, maxAbsX = 0, backZ = Infinity;
-  for (let i = 0; i < pos.count; i++) {
-    const y = pos.getY(i);
-    if (y < chinY + headH * 0.5 || y > crownY - headH * 0.04) continue;
-    const z = pos.getZ(i), x = Math.abs(pos.getX(i));
-    if (z > frontZ) frontZ = z;
-    if (z < backZ) backZ = z;
-    if (x > maxAbsX) maxAbsX = x;
-  }
+  const { headH, frontZ, backZ, maxAbsX, hairlineAt, wobble } = scalpMetrics(geom, L);
   if (!Number.isFinite(frontZ) || !Number.isFinite(backZ)) return null;
 
-  // Hairline: high across the forehead, lower at the temples, down to the nape.
-  const hairlineAt = (x: number, z: number) => {
-    const t = Math.max(0, Math.min(1, (z - backZ) / Math.max(1e-5, frontZ - backZ)));
-    const lateral = Math.min(1, Math.abs(x) / Math.max(1e-5, maxAbsX));
-    return chinY + headH * (0.30 + 0.42 * Math.pow(t, 2.4) + 0.10 * lateral * lateral * t);
-  };
-
-  // A hairline cut by a smooth function reads as a wig cap edge, so the
-  // threshold gets a deterministic wobble: every root sits a little above or
-  // below the nominal line and the boundary breaks up into tufts.
-  const wobble = (x: number, z: number) => {
-    const s = Math.sin(x * 311.7 + z * 197.3) * 43758.5453;
-    return (s - Math.floor(s)) - 0.5;
-  };
   const roots: number[] = [];
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    // No sideburn tufts: past the widest point of the skull the cards hang in
+    // front of the ears like dark blobs.
+    if (Math.abs(x) > maxAbsX * 0.94) continue;
     const line = hairlineAt(x, z) + wobble(x, z) * headH * 0.075;
     if (y < line) continue;
     if (nrm.getY(i) < -0.35) continue;
@@ -750,7 +744,10 @@ export function buildScalpCards(
     const rn = new THREE.Vector3(nrm.getX(vi), nrm.getY(vi), nrm.getZ(vi));
     if (rn.lengthSq() < 1e-12) continue;
     rn.normalize();
-    const tangent = new THREE.Vector3(0, -1, 0).addScaledVector(rn, -rn.dot(new THREE.Vector3(0, -1, 0)));
+    // Hair leaves the scalp downward and toward the back of the head. Pure
+    // surface-down on the forehead sends every front strand over the brow.
+    const fall = new THREE.Vector3(0, -1, -0.55).normalize();
+    const tangent = fall.clone().addScaledVector(rn, -fall.dot(rn));
     if (tangent.lengthSq() < 1e-6) tangent.set(0, 0, -1);
     tangent.normalize();
     const side = new THREE.Vector3().crossVectors(rn, tangent).normalize();
