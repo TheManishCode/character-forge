@@ -5,6 +5,7 @@ import {
   OUTFIT_PRESETS, applyPresets, normaliseParams,
 } from '../core/params';
 import { HAIR_STYLE_LABELS } from '../core/hair';
+import { CHARACTERS, findCharacter } from '../core/library';
 import { CLIP_LIST, ClipName } from '../core/animations';
 import { BuiltCharacter, Quality, buildCharacter } from '../core/character';
 import { ParsedObj, parseObj } from '../core/cc0Head';
@@ -38,7 +39,13 @@ const exportNote = document.getElementById('export-note')!;
 
 const viewer = new Viewer(viewport);
 
-let params: CharacterParams = loadFromHash() ?? { ...DEFAULT_PARAMS, outfit: { ...DEFAULT_PARAMS.outfit } };
+const requestedCharacter = new URLSearchParams(window.location.search).get('character');
+const startCharacter = requestedCharacter ? findCharacter(requestedCharacter) : undefined;
+let activeCharacter: string | null = startCharacter ? startCharacter.id : null;
+let params: CharacterParams = loadFromHash()
+  ?? (startCharacter
+    ? normaliseParams({ ...startCharacter.params, outfit: { ...startCharacter.params.outfit } })
+    : { ...DEFAULT_PARAMS, outfit: { ...DEFAULT_PARAMS.outfit } });
 let built: BuiltCharacter | null = null;
 // The CC0 head base loads once, then every rebuild uses it.
 let cc0Head: ParsedObj | null = null;
@@ -306,9 +313,26 @@ function patch(next: Partial<CharacterParams>, final = true): void {
   subEl.textContent = describe();
 }
 
+/**
+ * Load one library character in full. It replaces the parameter set rather than
+ * patching the current one, so the same id always gives the same person.
+ */
+function useCharacter(id: string): string {
+  const found = findCharacter(id);
+  if (!found) return 'no character';
+  activeCharacter = found.id;
+  params = normaliseParams({ ...found.params, outfit: { ...found.params.outfit } });
+  rebuild('final');
+  subEl.textContent = describe();
+  nameEl.textContent = found.name;
+  return found.name;
+}
+
 function describe(): string {
   const tone = MONK_TONES[params.skinTone - 1];
-  return `${tone.name} · ${params.height.toFixed(2)} m · ${params.hairStyle.replace(/-/g, ' ')}`;
+  const who = activeCharacter ? (findCharacter(activeCharacter)?.name ?? '') : '';
+  const tail = `${tone.name} · ${params.height.toFixed(2)} m · ${params.hairStyle.replace(/-/g, ' ')}`;
+  return who ? `${who} · ${tail}` : tail;
 }
 
 function loadFromHash(): CharacterParams | null {
@@ -343,6 +367,10 @@ function metres(v: number): string {
 
 {
   const s = section('Presets', true);
+  s.body.append(el('div', { class: 'field-row' }, [el('label', {}, ['Characters'])]));
+  s.body.append(chips(CHARACTERS.map((c) => ({ id: c.id, label: c.name })), activeCharacter, (id) => {
+    useCharacter(id);
+  }));
   s.body.append(el('div', { class: 'field-row' }, [el('label', {}, ['Ancestry and face'])]));
   s.body.append(chips(ANCESTRY_PRESETS.map((p) => ({ id: p.id, label: p.label })), null, (id) => {
     const preset = ANCESTRY_PRESETS.find((p) => p.id === id)!;
@@ -521,6 +549,9 @@ rebuild('final');
 (window as unknown as Record<string, unknown>).characterForge = {
   get params() { return params; },
   set(next: Partial<CharacterParams>) { patch(next); },
+  /** Load one of the library characters by id, and say which. */
+  use(id: string) { return useCharacter(id); },
+  characters() { return CHARACTERS.map((c) => ({ id: c.id, name: c.name, differs: c.differs })); },
   build(quality: Quality = 'final') { rebuild(quality); return built?.stats; },
   view(angle: ViewAngle) { viewer.setView(angle); },
   clip(name: ClipName) { viewer.playClip(name); },
