@@ -216,7 +216,7 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
 
   // Hair.
   const hair = buildHair(p, L, head, res.hair);
-  if (options.cc0Head && p.hairStyle !== 'bald' && options.scalpShell) {
+  if (options.cc0Head && p.hairStyle !== 'bald') {
     // Short hair as a scalp shell cut from the body mesh. Cards come later; a
     // bare cranium reads as a mannequin no matter how the skin is lit.
     const cards = buildScalpCards(cc0BodyGeom!, L, p.hairColor, 0.5);
