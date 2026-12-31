@@ -661,19 +661,19 @@ export function buildCc0BodyGeometry(parsed: ParsedObj, L: Landmarks): THREE.Buf
     // is seen: crown, brow, temple, cheekbone, jaw. A real head narrows at the
     // cranium and at the cheekbones and keeps its temporal width, so the temple
     // knot is the widest of the three; the neck is not narrowed at all.
-    // Re-derived from the reference mesh's own Face block (measurements.csv),
-    // which is measured the same way our harness measures us: skull width
-    // 133.1 mm on 1654.4 mm, cheekbone span 123.9, jaw 91.6. As fractions of
-    // stature that is 0.0805 skull, 0.0749 cheek, 0.0554 jaw; we measured
-    // 0.0941, 0.0863 and 0.0620 on the same definitions. The head knots below
-    // are the old ones scaled by the mean of those three corrections, 0.87.
+    // Head knots left at the values that render correctly. Scaling all six by
+    // 0.87 did hit the reference's ratios (skull 0.0818 against 0.0805, cheek
+    // 0.0749 exactly) and wrecked the shape in the render: pinched cranium,
+    // bulging jaw, a mask rather than a head. A lateral scale per height band
+    // cannot take 15 percent off a skull without collapsing the form, so the
+    // head correction needs a shape-preserving method, not a bigger factor.
     const knots: [number, number][] = [
-      [crown, 0.99],
-      [chin + hh * 0.72, 0.93],
-      [chin + hh * 0.60, 0.87],
-      [chin + hh * 0.48, 0.71],
-      [chin + hh * 0.26, 0.80],
-      [chin, 0.83],
+      [crown, 1.14],
+      [chin + hh * 0.72, 1.07],
+      [chin + hh * 0.60, 1.0],
+      [chin + hh * 0.48, 0.82],
+      [chin + hh * 0.26, 0.92],
+      [chin, 0.95],
       [chin - hh * 0.06, 1.0],
       [shoulder, 0.93],
       [shoulder - 0.20, 1.0],
