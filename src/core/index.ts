@@ -20,3 +20,4 @@ export * from './animations';
 export * from './character';
 export * from './export';
 export * from './adapter';
+export * from './cc0Head';
