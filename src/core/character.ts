@@ -9,7 +9,7 @@ import { CharacterParams, normaliseParams, skinToneHex } from './params';
 import { Landmarks, bodyBlobs, bodyBounds, computeLandmarks } from './anatomy';
 import { HeadGeometry, buildHead } from './head';
 import { MhWeights, skinFromMhWeights } from './mhWeights';
-import { ParsedObj, normaliseBase, buildCc0BodyGeometry, buildCc0Eyes, buildCc0HairCards, buildCc0Head, buildCc0HairShell, eyeAnchorsFromBody, buildScalpShell, buildScalpCards } from './cc0Head';
+import { ParsedObj, normaliseBase, transformLike, buildCc0BodyGeometry, buildCc0Eyes, buildCc0HairCards, buildCc0Head, buildCc0HairShell, eyeAnchorsFromBody, buildScalpShell, buildScalpCards } from './cc0Head';
 import { buildFoot, buildHand, handJoints } from './limbs';
 import { garmentField, garmentSpecs } from './garments';
 import { buildHair } from './hair';
@@ -224,7 +224,7 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
   if (options.cc0Head && options.cc0Hair && p.hairStyle !== 'bald') {
     // A hair proxy is modelled for this skull in the base mesh's own space, so
     // it seats on the head with the same normalisation the body gets.
-    const norm = normaliseBase(options.cc0Hair.parsed, L.height);
+    const norm = transformLike(options.cc0Hair.parsed, options.cc0Head, L.height);
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(norm.positions, 3));
     g.setAttribute('uv', new THREE.BufferAttribute(norm.uvs, 2));

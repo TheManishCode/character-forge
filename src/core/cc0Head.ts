@@ -680,6 +680,30 @@ export function buildCc0Eyes(
   return result;
 }
 
+/**
+ * Put a mesh that shares the base mesh's space through the same scale and
+ * offset the body gets. A hair proxy is modelled on the skull in decimetres, so
+ * it must use the body's bounds, never its own: its own bounds start at the
+ * crown, which would blow it up to the height of a person.
+ */
+export function transformLike(parsed: ParsedObj, base: ParsedObj, heightMetres: number): ParsedObj {
+  const bp = base.positions;
+  let minY = Infinity, maxY = -Infinity;
+  for (let i = 1; i < bp.length; i += 3) {
+    if (bp[i] < minY) minY = bp[i];
+    if (bp[i] > maxY) maxY = bp[i];
+  }
+  const scale = heightMetres / (maxY - minY);
+  const p = parsed.positions;
+  const out = new Float32Array(p.length);
+  for (let i = 0; i < p.length; i += 3) {
+    out[i] = p[i] * scale;
+    out[i + 1] = (p[i + 1] - minY) * scale;
+    out[i + 2] = p[i + 2] * scale;
+  }
+  return { ...parsed, positions: out };
+}
+
 export const CC0_BASE_URL = '/base/makehuman-base.obj';
 
 /**
