@@ -38,7 +38,7 @@ export class Viewer {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.setSize(container.clientWidth, container.clientHeight);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 0.72;
+    this.renderer.toneMappingExposure = 0.76;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -65,12 +65,12 @@ export class Viewer {
     // Soft-box key. A directional light is a sun: it gives one hard specular
     // dot and no catchlight shape. A large area light in front-right is what
     // puts a window in the eye and a gradient across the cheek.
-    const softbox = new THREE.RectAreaLight(0xfff4e6, 6, 1.8, 1.3);
+    const softbox = new THREE.RectAreaLight(0xfff6ef, 4.0, 1.8, 1.3);
     softbox.position.set(1.6, 2.15, 1.9);
     softbox.lookAt(0, 1.55, 0);
     this.scene.add(softbox);
 
-    const key = new THREE.DirectionalLight(0xfff1dd, 1.5);
+    const key = new THREE.DirectionalLight(0xfff4ea, 1.1);
     key.position.set(2.4, 3.6, 2.6);
     key.castShadow = true;
     key.shadow.mapSize.set(2048, 2048);
@@ -85,7 +85,7 @@ export class Viewer {
     key.shadow.radius = 3;
     this.scene.add(key);
 
-    const fill = new THREE.RectAreaLight(0xd6e4f2, 2.4, 2.2, 1.8);
+    const fill = new THREE.RectAreaLight(0xd6e4f2, 1.9, 2.2, 1.8);
     fill.position.set(-2.2, 1.9, 1.4);
     fill.lookAt(0, 1.5, 0);
     this.scene.add(fill);
