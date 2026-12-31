@@ -61,27 +61,16 @@ function positionTrack(bone: string, times: number[], keys: [number, number, num
 export function createClips(hipRestY: number): Record<ClipName, THREE.AnimationClip> {
   const clips = {} as Record<ClipName, THREE.AnimationClip>;
 
-  // A standing pose, not a T-pose: arms hang with a slight elbow break, the
-  // weight sits on the left leg, the shoulders are down and the head is level.
-  // Numbers here are degrees, the same as the walk and run cycles below.
   clips.idle = new THREE.AnimationClip('idle', 4, [
-    rotationTrack('Spine1', [0, 2, 4], [[0.6, 0, 0.8], [1.4, 0.7, 1.0], [0.6, 0, 0.8]]),
-    rotationTrack('Spine2', [0, 2, 4], [[0.4, 0, 0.4], [0.9, -0.5, 0.6], [0.4, 0, 0.4]]),
+    rotationTrack('Spine1', [0, 2, 4], [[0, 0, 0], [1.1, 0.7, 0.3], [0, 0, 0]]),
+    rotationTrack('Spine2', [0, 2, 4], [[0, 0, 0], [0.6, -0.5, 0.2], [0, 0, 0]]),
     rotationTrack('Neck', [0, 1.3, 2.6, 4], [[0, 0, 0], [0.5, 1.2, 0], [0.2, -0.8, 0], [0, 0, 0]]),
-    rotationTrack('Head', [0, 2, 4], [[-1.5, 1.5, 0], [-2.4, 2.6, 0.4], [-1.5, 1.5, 0]]),
-    rotationTrack('LeftShoulder', [0, 2, 4], [[0, 0, -3], [0, 0, -4], [0, 0, -3]]),
-    rotationTrack('RightShoulder', [0, 2, 4], [[0, 0, 3], [0, 0, 4], [0, 0, 3]]),
-    rotationTrack('LeftArm', [0, 2, 4], [[-6, 0, -72], [-4, 0, -74], [-6, 0, -72]]),
-    rotationTrack('RightArm', [0, 2, 4], [[-4, 0, 71], [-6, 0, 73], [-4, 0, 71]]),
-    rotationTrack('LeftForeArm', [0, 2, 4], [[-10, 0, -14], [-12, 0, -16], [-10, 0, -14]]),
-    rotationTrack('RightForeArm', [0, 2, 4], [[-8, 0, 12], [-10, 0, 14], [-8, 0, 12]]),
-    rotationTrack('LeftHand', [0, 2, 4], [[0, 0, -6], [0, 0, -8], [0, 0, -6]]),
-    rotationTrack('RightHand', [0, 2, 4], [[0, 0, 6], [0, 0, 8], [0, 0, 6]]),
-    rotationTrack('LeftUpLeg', [0, 2, 4], [[-1, 0, -2], [-1, 0, -3], [-1, 0, -2]]),
-    rotationTrack('RightUpLeg', [0, 2, 4], [[1, 0, 2], [2, 0, 3], [1, 0, 2]]),
-    rotationTrack('LeftLeg', [0, 2, 4], [[1, 0, 0], [1, 0, 0], [1, 0, 0]]),
-    rotationTrack('RightLeg', [0, 2, 4], [[3, 0, 0], [4, 0, 0], [3, 0, 0]]),
-    positionTrack('Hips', [0, 2, 4], [[0.008, hipRestY - 0.004, 0], [0.01, hipRestY - 0.008, 0], [0.008, hipRestY - 0.004, 0]]),
+    rotationTrack('Head', [0, 2, 4], [[0, 0, 0], [-1.4, 2.2, 0.4], [0, 0, 0]]),
+    rotationTrack('LeftArm', [0, 2, 4], [[0, 0, -1.5], [0.8, 0, -2.2], [0, 0, -1.5]]),
+    rotationTrack('RightArm', [0, 2, 4], [[0, 0, 1.5], [0.8, 0, 2.2], [0, 0, 1.5]]),
+    rotationTrack('LeftForeArm', [0, 2, 4], [[0, 0, -3], [0, 0, -5], [0, 0, -3]]),
+    rotationTrack('RightForeArm', [0, 2, 4], [[0, 0, 3], [0, 0, 5], [0, 0, 3]]),
+    positionTrack('Hips', [0, 2, 4], [[0, hipRestY, 0], [0, hipRestY - 0.004, 0], [0, hipRestY, 0]]),
   ]);
 
   clips.walk = new THREE.AnimationClip('walk', 1.06, [
