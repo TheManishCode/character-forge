@@ -774,17 +774,44 @@ else document.body.dataset.building = 'true';
       if (y > yMax) yMax = y;
       sum += Math.abs(x) + Math.abs(y) + Math.abs(z);
     }
-    const band = (centre: number, half: number) => {
-      let lo = Infinity;
-      let hi = -Infinity;
-      let n = 0;
+    /**
+     * Width of the slice of the body that contains the centre line, at one height.
+     *
+     * A plain min-to-max across a horizontal band measures the arms whenever the
+     * hands hang beside the hips, which is how a 0.31 m hip read 1.27 m. The
+     * limbs are separated from the torso by air at that height, so the numbers are
+     * clustered and the cluster straddling the centre line is the torso.
+     */
+    const torsoWidth = (centre: number, half: number, gap = 0.02) => {
+      const inBand: number[] = [];
       for (let i = 0; i < pos.count; i++) {
         if (ys[i] < centre - half || ys[i] > centre + half) continue;
+        inBand.push(xs[i]);
+      }
+      if (!inBand.length) return null;
+      inBand.sort((a, b) => a - b);
+      let lo = 0;
+      let hi = inBand.length - 1;
+      for (let i = 1; i < inBand.length; i++) {
+        if (inBand[i] - inBand[i - 1] > gap) {
+          if (inBand[i - 1] < 0) lo = i;
+          else { hi = i - 1; break; }
+        }
+      }
+      return +(inBand[hi] - inBand[lo]).toFixed(4);
+    };
+    /** Width across the face plane only, so ears cannot be read as cheekbones. */
+    const faceWidth = (centre: number, half: number) => {
+      const zMid = L.headCentre[2];
+      let lo = Infinity;
+      let hi = -Infinity;
+      for (let i = 0; i < pos.count; i++) {
+        if (ys[i] < centre - half || ys[i] > centre + half) continue;
+        if (Math.abs(zs[i] - zMid) > 0.045) continue;
         if (xs[i] < lo) lo = xs[i];
         if (xs[i] > hi) hi = xs[i];
-        n++;
       }
-      return n ? +(hi - lo).toFixed(4) : null;
+      return Number.isFinite(lo) ? +(hi - lo).toFixed(4) : null;
     };
     const headHeight = L.crownY - L.chinY;
     return {
@@ -793,10 +820,11 @@ else document.body.dataset.building = 'true';
       stature: +(yMax - yMin).toFixed(4),
       verts: pos.count,
       fingerprint: +sum.toFixed(2),
-      shoulderBreadth: band(L.shoulderY, 0.012),
-      hipBreadth: band(L.hipY, 0.012),
-      cheekSpan: band(L.chinY + headHeight * 0.45, 0.006),
-      headWidth: band(L.chinY + headHeight * 0.6, 0.008),
+      shoulderBreadth: torsoWidth(L.shoulderY, 0.012, 0.05),
+      hipBreadth: torsoWidth(L.hipY, 0.012),
+      cheekSpan: faceWidth(L.chinY + headHeight * 0.45, 0.008),
+      headWidth: torsoWidth(L.chinY + headHeight * 0.6, 0.008, 0.05),
+      headBandWidth: torsoWidth(L.chinY + headHeight * 0.45, 0.008, 0.05),
       // What the macrodetails blend says it did for this character.
       macrodetails: document.body.dataset.macrodetails ?? null,
       shapedFor: shapedFor || null,
