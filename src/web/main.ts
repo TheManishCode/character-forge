@@ -66,6 +66,7 @@ let cc0EyeTexture: THREE.Texture | null = null;
 // A hair proxy from the CC0 system kit, modelled for this skull.
 let cc0Hair: { parsed: ParsedObj; texture: THREE.Texture | null; fit: ProxyFit | null } | null = null;
 let cc0Garment: { parsed: ParsedObj; texture: THREE.Texture | null; fit: ProxyFit | null } | null = null;
+let cc0Pants: { parsed: ParsedObj; texture: THREE.Texture | null; fit: ProxyFit | null } | null = null;
 // The CC0 subsurface map that drives the skin's backlight term.
 let cc0SssMap: THREE.Texture | null = null;
 type SkinOverlays = {
@@ -187,6 +188,30 @@ async function loadCc0Base(): Promise<void> {
         document.body.dataset.garment = 'failed';
       }
       try {
+        // Legs, from the same kit. Same three files, same fit path.
+        const pDir = 'clothes/crude_loose_pants/crudeloosepants';
+        const pBase = cc0Url.replace(/makehuman-base\.obj$/, pDir);
+        const pr = await fetch(`${pBase}.obj`);
+        if (pr.ok) {
+          const parsed = parseObj(await pr.text());
+          let tex: THREE.Texture | null = null;
+          try {
+            tex = await new THREE.TextureLoader().loadAsync(cc0Url.replace(/makehuman-base\.obj$/, 'clothes/crude_loose_pants/CrudeLoosePantsDiffuse.png'));
+            tex.colorSpace = THREE.SRGBColorSpace;
+            tex.anisotropy = 4;
+          } catch { tex = null; }
+          let fit: ProxyFit | null = null;
+          try {
+            const mr = await fetch(`${pBase}.mhclo`);
+            if (mr.ok) fit = parseProxyFit(await mr.text());
+          } catch { fit = null; }
+          cc0Pants = { parsed, texture: tex, fit };
+          document.body.dataset.pants = 'loaded';
+        }
+      } catch {
+        document.body.dataset.pants = 'failed';
+      }
+      try {
         const wr = await fetch(weightsUrl);
         if (wr.ok) {
           mhWeights = parseMhWeights(await wr.text());
@@ -298,7 +323,7 @@ function rebuild(quality: Quality): void {
   buildTimer = window.setTimeout(() => {
     buildTimer = null;
     const t0 = performance.now();
-    const next = buildCharacter(params, { quality, cc0Head, mhWeights, cc0EyeTexture, cc0Hair, cc0Garment, cc0SssMap, cc0Overlays });
+    const next = buildCharacter(params, { quality, cc0Head, mhWeights, cc0EyeTexture, cc0Hair, cc0Garment, cc0Pants, cc0SssMap, cc0Overlays });
     built = next;
     buildCount += 1;
     lastQuality = quality;

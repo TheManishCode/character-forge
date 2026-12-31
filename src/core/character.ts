@@ -51,6 +51,8 @@ export interface BuildOptions {
   /** A CC0 hair proxy modelled for the same skull, in the base mesh's space. */
   cc0Hair?: { parsed: ParsedObj; texture: THREE.Texture | null; fit: ProxyFit | null } | null;
   cc0Garment?: { parsed: ParsedObj; texture: THREE.Texture | null; fit: ProxyFit | null } | null;
+  /** Legs from the same CC0 kit, mounted through the same .mhclo fit path. */
+  cc0Pants?: { parsed: ParsedObj; texture: THREE.Texture | null; fit: ProxyFit | null } | null;
   cc0EyeTexture?: THREE.Texture | null;
   /** The CC0 subsurface map, sampled in the skin's backlight term. */
   cc0SssMap?: THREE.Texture | null;
@@ -295,6 +297,53 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
       side: THREE.DoubleSide,
     });
     addSkinned(g, mat, 'garment-shirt');
+    disposables.push(mat);
+  }
+
+  // Trousers, from the same kit and through the same fit path as the shirt:
+  // .mhclo barycentric fit, skin weights from the dominant base vertex, and the
+  // same 3 mm clearance. Anything the shirt gets right, this gets right.
+  if (options.cc0Head && options.cc0Pants) {
+    const { parsed, texture, fit } = options.cc0Pants;
+    const fitted = fit ? fitProxy(parsed, fit, options.cc0Head) : null;
+    const seated = fitted ? { ...parsed, positions: fitted } : parsed;
+    const norm = transformLike(seated, options.cc0Head, L.height);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(norm.positions, 3));
+    g.setAttribute('uv', new THREE.BufferAttribute(norm.uvs, 2));
+    g.setIndex(new THREE.BufferAttribute(norm.indices, 1));
+    g.computeVertexNormals();
+    {
+      const gp = g.getAttribute('position') as THREE.BufferAttribute;
+      const gn = g.getAttribute('normal') as THREE.BufferAttribute;
+      for (let i = 0; i < gp.count; i++) {
+        gp.setXYZ(i, gp.getX(i) + gn.getX(i) * 0.0030, gp.getY(i) + gn.getY(i) * 0.0030, gp.getZ(i) + gn.getZ(i) * 0.0030);
+      }
+      gp.needsUpdate = true;
+    }
+    if (fit) {
+      const src = new Int32Array(parsed.vertexCount);
+      const srcProxy = parsed.sourceVertex;
+      for (let v = 0; v < parsed.vertexCount; v++) {
+        const pv = srcProxy ? srcProxy[v] : v;
+        let best = 0;
+        let bestW = -1;
+        for (let k = 0; k < 3; k++) {
+          const w = fit.weight[pv * 3 + k];
+          if (w > bestW) { bestW = w; best = fit.index[pv * 3 + k]; }
+        }
+        src[v] = best;
+      }
+      g.userData.sourceVertex = src;
+    }
+    const mat = new THREE.MeshStandardMaterial({
+      map: texture,
+      color: texture ? new THREE.Color('#ffffff') : new THREE.Color('#6b7280'),
+      roughness: 0.95,
+      metalness: 0,
+      side: THREE.DoubleSide,
+    });
+    addSkinned(g, mat, 'garment-pants');
     disposables.push(mat);
   }
 
