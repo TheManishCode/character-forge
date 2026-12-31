@@ -553,6 +553,16 @@ rebuild('final');
     });
     return out;
   },
+  /** Show or hide one named mesh, so a frame can be judged part by part. */
+  show(name: string, on: boolean) {
+    if (!built) return 'no build';
+    let hit = 0;
+    built.root.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (m.isMesh && m.name === name) { m.visible = on; hit++; }
+    });
+    return `${name} ${on ? 'on' : 'off'} (${hit})`;
+  },
   /** The eye map's own iris radius, measured off the drawn canvas. */
   eyeMap() {
     if (!cc0EyeTexture) return null;
