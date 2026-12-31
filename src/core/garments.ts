@@ -86,7 +86,8 @@ function regionMask(p: CharacterParams, L: Landmarks, spec: GarmentSpec): { sdf:
     const top = spec.id === 'tank' ? L.shoulderY + H * 0.055 : L.shoulderY + H * 0.03;
     // An ellipsoid rather than a box: a box's flat top puts a hard ledge across
     // the shoulders, an ellipsoid domes and slopes like a shoulder should.
-    const ellipsoid = ellipsoidSdf([0, (hem + top) / 2, 0], [torsoHalf, (top - hem) / 2, depthHalf]);
+    const domeRy = (top - hem) * 0.9;
+    const ellipsoid = ellipsoidSdf([0, top - domeRy, 0], [torsoHalf * 1.02, domeRy, depthHalf * 1.02]);
     const torso = (x: number, y: number, z: number) => Math.max(ellipsoid(x, y, z), hem - y);
     let mask = torso;
     if (spec.id === 'tshirt' || spec.id === 'shirt' || spec.id === 'hoodie') {
