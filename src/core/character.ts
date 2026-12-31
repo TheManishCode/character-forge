@@ -8,7 +8,7 @@ import { SDFField, Vec3, polygonize } from './sdf';
 import { CharacterParams, normaliseParams, skinToneHex } from './params';
 import { Landmarks, bodyBlobs, bodyBounds, computeLandmarks } from './anatomy';
 import { HeadGeometry, buildHead } from './head';
-import { ParsedObj, buildCc0BodyGeometry, buildCc0HairCards, buildCc0Head, buildCc0HairShell, eyeAnchorsFromBody } from './cc0Head';
+import { ParsedObj, buildCc0BodyGeometry, buildCc0HairCards, buildCc0Head, buildCc0HairShell, eyeAnchorsFromBody, buildScalpShell } from './cc0Head';
 import { buildFoot, buildHand, handJoints } from './limbs';
 import { garmentField, garmentSpecs } from './garments';
 import { buildHair } from './hair';
@@ -121,6 +121,7 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
   };
 
   // Body.
+  let cc0BodyGeom: THREE.BufferGeometry | null = null;
   const bounds = bodyBounds(p, L);
   const bodyField = new SDFField(bounds.min, bounds.max, res.body);
   for (const blob of bodyBlobs(p, L)) bodyField.add(blob);
@@ -130,6 +131,7 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
     // fingers, feet and a face with eyelids. It also carries UVs, so the skin
     // gets real maps instead of one flat colour.
     const cc0Body = buildCc0BodyGeometry(options.cc0Head, L);
+    cc0BodyGeom = cc0Body;
     const albedo = skinAlbedoTexture(skinHex);
     const rough = skinRoughnessTexture();
     if (albedo) {
@@ -204,6 +206,19 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
 
   // Hair.
   const hair = buildHair(p, L, head, res.hair);
+  if (options.cc0Head && p.hairStyle !== 'bald') {
+    // Short hair as a scalp shell cut from the body mesh. Cards come later; a
+    // bare cranium reads as a mannequin no matter how the skin is lit.
+    const scalp = buildScalpShell(cc0BodyGeom!, L, 0.0035);
+    if (scalp) {
+      const scalpMat = new THREE.MeshStandardMaterial({
+        color: new THREE.Color(p.hairColor).multiplyScalar(0.42),
+        roughness: 0.86,
+        metalness: 0,
+      });
+      addSkinned(scalp, scalpMat, 'scalp', 'Head');
+    }
+  }
   if (false && options.cc0Head && p.hairStyle !== 'bald') {
     // A thin shell under the cards hides the scalp between roots; the cards
     // themselves are what read as hair.
