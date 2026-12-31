@@ -199,10 +199,10 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
     disposables.push(eyeMat);
     for (const eye of head.eyes) {
       const bone = rig.bones[eye.side > 0 ? 'RightEye' : 'LeftEye'] ?? rig.bones.Head;
-      const geom = new THREE.SphereGeometry(eye.radius * 0.92, 24, 18);
+      const geom = new THREE.SphereGeometry(eye.radius * 1.0, 28, 20);
       const mesh = new THREE.Mesh(geom, eyeMat);
       const world = bone.getWorldPosition(new THREE.Vector3());
-      mesh.position.set(eye.centre[0] - world.x, eye.centre[1] - world.y, eye.centre[2] + 0.004 - world.z);
+      mesh.position.set(eye.centre[0] - world.x, eye.centre[1] - world.y, eye.centre[2] + 0.010 - world.z);
       mesh.name = eye.side > 0 ? 'eye-left' : 'eye-right';
       mesh.scale.set(1, 1, 0.92);
       bone.add(mesh);
