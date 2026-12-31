@@ -75,40 +75,67 @@ export function hairCardMaterial(alpha: THREE.Texture): THREE.MeshStandardMateri
   });
 }
 
-/** Sclera plus a procedural iris and pupil. */
-export function eyeMaterial(irisHex = '#5b4331'): THREE.MeshPhysicalMaterial {
+/** Iris and pupil as a flat disc that faces forward, so the eye reads centred. */
+export function irisMaterial(irisHex = '#5b4331'): THREE.MeshPhysicalMaterial {
   const size = 256;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = '#efeae3';
-  ctx.fillRect(0, 0, size, size);
-  const cx = size / 2, cy = size / 2;
+  const cx = size / 2, cy = size / 2, R = size / 2;
   const iris = new THREE.Color(irisHex);
-  const grad = ctx.createRadialGradient(cx, cy, size * 0.06, cx, cy, size * 0.30);
-  grad.addColorStop(0, '#050505');
-  grad.addColorStop(0.34, '#0a0a0a');
-  grad.addColorStop(0.36, `#${iris.getHexString()}`);
-  grad.addColorStop(0.72, `#${iris.clone().multiplyScalar(0.55).getHexString()}`);
-  grad.addColorStop(0.92, `#${iris.clone().multiplyScalar(0.3).getHexString()}`);
-  grad.addColorStop(1, '#d9d3ca');
+  ctx.clearRect(0, 0, size, size);
+  const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, R);
+  grad.addColorStop(0.0, '#060606');
+  grad.addColorStop(0.34, '#080808');
+  grad.addColorStop(0.37, `#${iris.clone().multiplyScalar(0.45).getHexString()}`);
+  grad.addColorStop(0.62, `#${iris.getHexString()}`);
+  grad.addColorStop(0.90, `#${iris.clone().multiplyScalar(0.42).getHexString()}`);
+  grad.addColorStop(0.97, '#20160f');
+  grad.addColorStop(1.0, '#0d0a08');
   ctx.fillStyle = grad;
   ctx.beginPath();
-  ctx.arc(cx, cy, size * 0.31, 0, Math.PI * 2);
+  ctx.arc(cx, cy, R, 0, Math.PI * 2);
   ctx.fill();
-  // Radial iris fibres.
-  ctx.globalAlpha = 0.25;
+  // Radial iris fibres, kept faint so they read at half a metre without striping.
+  ctx.globalAlpha = 0.16;
   ctx.strokeStyle = '#ffffff';
-  for (let i = 0; i < 90; i++) {
-    const a = (i / 90) * Math.PI * 2;
-    const r0 = size * 0.13, r1 = size * 0.30;
+  for (let i = 0; i < 72; i++) {
+    const a = (i / 72) * Math.PI * 2;
     ctx.beginPath();
-    ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
-    ctx.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
+    ctx.moveTo(cx + Math.cos(a) * R * 0.4, cy + Math.sin(a) * R * 0.4);
+    ctx.lineTo(cx + Math.cos(a) * R * 0.9, cy + Math.sin(a) * R * 0.9);
     ctx.stroke();
   }
   ctx.globalAlpha = 1;
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.MeshPhysicalMaterial({
+    map: tex,
+    transparent: true,
+    roughness: 0.08,
+    clearcoat: 1,
+    clearcoatRoughness: 0.03,
+    metalness: 0,
+  });
+}
+
+/** Sclera only: a warm off-white with a soft grey ring toward the rim. */
+export function eyeMaterial(): THREE.MeshPhysicalMaterial {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = '#e9e3d9';
+  ctx.fillRect(0, 0, size, size);
+  const cx = size / 2, cy = size / 2;
+  const vign = ctx.createRadialGradient(cx, cy, size * 0.05, cx, cy, size * 0.5);
+  vign.addColorStop(0, '#efe9e0');
+  vign.addColorStop(0.55, '#e4ddd2');
+  vign.addColorStop(1, '#b9b0a4');
+  ctx.fillStyle = vign;
+  ctx.fillRect(0, 0, size, size);
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   return new THREE.MeshPhysicalMaterial({
