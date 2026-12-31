@@ -178,7 +178,7 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
   if (options.cc0Head && p.hairStyle !== 'bald') {
     // A thin shell under the cards hides the scalp between roots; the cards
     // themselves are what read as hair.
-    const shell = buildCc0HairShell(cc0Ref!, 0.004);
+    const shell = buildCc0HairShell(cc0Ref!, 0.002);
     if (shell) {
       const under = new THREE.Color(p.hairColor).multiplyScalar(0.6).getHexString();
       addSkinned(shell, hairCapMaterial(`#${under}`), 'hair-shell', 'Head');
