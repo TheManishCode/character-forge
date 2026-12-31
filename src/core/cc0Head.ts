@@ -90,6 +90,41 @@ export interface Cc0Head {
  * real hands with fingers, real feet, a face with modelled eyelids. It replaces
  * the SDF body outright; the parametric system drives it rather than building it.
  */
+/**
+ * Eye anchors measured on the full body mesh itself. The cut head is fitted to
+ * our landmarks, but the body keeps MakeHuman's own head proportions, so its
+ * sockets sit somewhere else. Read them off the surface we actually render.
+ */
+export function eyeAnchorsFromBody(geom: THREE.BufferGeometry, L: Landmarks): { centre: Vec3; radius: number; side: -1 | 1 }[] {
+  const pos = geom.getAttribute('position') as THREE.BufferAttribute;
+  let crownY = -Infinity;
+  for (let i = 0; i < pos.count; i++) crownY = Math.max(crownY, pos.getY(i));
+  const headH = L.headHeight;
+  const chinY = crownY - headH;
+  const eyeY = chinY + headH * 0.47;
+  const band = headH * 0.1;
+  let minX = Infinity, maxX = -Infinity;
+  for (let i = 0; i < pos.count; i++) {
+    if (Math.abs(pos.getY(i) - eyeY) > band) continue;
+    minX = Math.min(minX, pos.getX(i)); maxX = Math.max(maxX, pos.getX(i));
+  }
+  const width = Number.isFinite(minX) ? maxX - minX : headH * 0.62;
+  const eyeX = width * 0.21;
+  let frontZ = -Infinity;
+  for (let i = 0; i < pos.count; i++) {
+    if (Math.abs(pos.getY(i) - eyeY) > band * 1.6) continue;
+    if (Math.abs(Math.abs(pos.getX(i)) - eyeX) > band * 1.2) continue;
+    frontZ = Math.max(frontZ, pos.getZ(i));
+  }
+  if (!Number.isFinite(frontZ)) frontZ = headH * 0.16;
+  const radius = headH * 0.0435;
+  return ([-1, 1] as const).map((side) => ({
+    centre: [side * eyeX, eyeY, frontZ - radius * 0.95] as Vec3,
+    radius,
+    side,
+  }));
+}
+
 export function buildCc0BodyGeometry(parsed: ParsedObj, L: Landmarks): THREE.BufferGeometry {
   const base = normaliseBase(parsed, L.height);
   const pos = base.positions;
