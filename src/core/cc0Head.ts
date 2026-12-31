@@ -680,60 +680,109 @@ export function buildScalpCards(
   L: Landmarks,
   colour: string,
   density = 0.55,
+  styleId = 'short-crop',
 ): { positions: Float32Array; normals: Float32Array; uvs: Float32Array; colours: Float32Array; indices: Uint32Array } | null {
   const pos = geom.getAttribute('position') as THREE.BufferAttribute;
   const nrm = geom.getAttribute('normal') as THREE.BufferAttribute | undefined;
   if (!nrm) return null;
-  const crownY = L.crownY;
-  const headH = L.headHeight;
-  const chinY = crownY - headH;
-  let frontZ = -Infinity;
+
+  // Measure the skull on the mesh we actually render rather than on the
+  // landmark estimate: the MakeHuman head sits where MakeHuman put it.
+  let crownY = -Infinity, minY = Infinity;
   for (let i = 0; i < pos.count; i++) {
-    if (Math.abs(pos.getY(i) - (chinY + headH * 0.5)) < headH * 0.08) frontZ = Math.max(frontZ, pos.getZ(i));
+    const y = pos.getY(i);
+    if (y > crownY) crownY = y;
+    if (y < minY) minY = y;
   }
+  const headH = Math.max(0.05, L.headHeight) * Math.min(1.25, Math.max(0.85, (crownY - minY) / Math.max(1e-5, L.height)));
+  const chinY = crownY - headH;
+
+  let frontZ = -Infinity, maxAbsX = 0, backZ = Infinity;
+  for (let i = 0; i < pos.count; i++) {
+    const y = pos.getY(i);
+    if (y < chinY + headH * 0.5 || y > crownY - headH * 0.04) continue;
+    const z = pos.getZ(i), x = Math.abs(pos.getX(i));
+    if (z > frontZ) frontZ = z;
+    if (z < backZ) backZ = z;
+    if (x > maxAbsX) maxAbsX = x;
+  }
+  if (!Number.isFinite(frontZ) || !Number.isFinite(backZ)) return null;
+
+  // Hairline: high across the forehead, lower at the temples, down to the nape.
+  const hairlineAt = (x: number, z: number) => {
+    const t = Math.max(0, Math.min(1, (z - backZ) / Math.max(1e-5, frontZ - backZ)));
+    const lateral = Math.min(1, Math.abs(x) / Math.max(1e-5, maxAbsX));
+    return chinY + headH * (0.26 + 0.46 * Math.pow(t, 2.1) + 0.10 * lateral * lateral * t);
+  };
+
+  const roots: number[] = [];
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    if (y < hairlineAt(x, z)) continue;
+    if (nrm.getY(i) < -0.35) continue;
+    roots.push(i);
+  }
+  if (roots.length < 40) return null;
+
+  let seed = 987654321;
+  const rnd = () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; };
+
+  const style = CARD_STYLES[styleId] ?? CARD_STYLES['short-crop'];
+  const total = Math.round(style.count * (0.5 + density));
+  const perRoot = Math.max(1, Math.ceil(total / roots.length));
   const base = new THREE.Color(colour);
   const positions: number[] = [];
   const normals: number[] = [];
   const uvs: number[] = [];
   const colours: number[] = [];
   const indices: number[] = [];
-  const up = new THREE.Vector3(0, 1, 0);
-  const n = new THREE.Vector3();
-  const tangent = new THREE.Vector3();
-  const side = new THREE.Vector3();
-  let seed = 987654321;
-  const rnd = () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; };
-  const stride = Math.max(1, Math.round(1 / Math.max(0.05, density)));
-  let count = 0;
-  for (let i = 0; i < pos.count; i += stride) {
-    const y = pos.getY(i), z = pos.getZ(i);
-    if (y < chinY + headH * 0.68) continue;
-    if (z > frontZ - headH * 0.1 && y < chinY + headH * 1.0) continue;
-    n.set(nrm.getX(i), nrm.getY(i), nrm.getZ(i)).normalize();
-    if (n.y < -0.2) continue;
-    // Cards lie back and down from the root, the way short hair falls.
-    tangent.copy(n).multiplyScalar(0.55).addScaledVector(up, 0.35).normalize();
-    side.crossVectors(n, up).normalize();
-    const len = headH * (0.10 + rnd() * 0.07);
-    const width = headH * (0.012 + rnd() * 0.008);
-    const px = pos.getX(i), py = pos.getY(i), pz = pos.getZ(i);
-    const lift = 0.0015;
-    const shade = 0.55 + rnd() * 0.45;
-    const col = base.clone().multiplyScalar(shade);
-    const v0 = positions.length / 3;
-    const corners: [number, number][] = [[-1, 0], [1, 0], [1, 1], [-1, 1]];
-    for (const [s, t] of corners) {
-      const sx = side.x * s * width + tangent.x * t * len;
-      const sy = side.y * s * width + tangent.y * t * len;
-      const sz = side.z * s * width + tangent.z * t * len;
-      positions.push(px + n.x * lift + sx, py + n.y * lift + sy, pz + n.z * lift + sz);
-      normals.push(n.x, n.y, n.z);
-      uvs.push((s + 1) / 2, t);
-      colours.push(col.r, col.g, col.b);
+  const SEGMENTS = 3;
+
+  for (const vi of roots) {
+    const rn = new THREE.Vector3(nrm.getX(vi), nrm.getY(vi), nrm.getZ(vi));
+    if (rn.lengthSq() < 1e-12) continue;
+    rn.normalize();
+    const tangent = new THREE.Vector3(0, -1, 0).addScaledVector(rn, -rn.dot(new THREE.Vector3(0, -1, 0)));
+    if (tangent.lengthSq() < 1e-6) tangent.set(0, 0, -1);
+    tangent.normalize();
+    const side = new THREE.Vector3().crossVectors(rn, tangent).normalize();
+    const px0 = pos.getX(vi), py0 = pos.getY(vi), pz0 = pos.getZ(vi);
+
+    for (let k = 0; k < perRoot; k++) {
+      const j1 = (rnd() - 0.5) * style.width * 2.2;
+      const j2 = (rnd() - 0.5) * style.width * 2.2;
+      const j3 = (rnd() - 0.5) * style.width * 1.4;
+      const px = px0 + side.x * j1 + tangent.x * j2 + rn.x * j3;
+      const py = py0 + side.y * j1 + tangent.y * j2 + rn.y * j3;
+      const pz = pz0 + side.z * j1 + tangent.z * j2 + rn.z * j3;
+
+      const frontness = Math.max(0, Math.min(1, (pz - (backZ + (frontZ - backZ) * 0.5)) / Math.max(1e-5, (frontZ - backZ) * 0.5)));
+      const sideness = Math.min(1, Math.abs(px) / Math.max(1e-5, maxAbsX));
+      const len = style.length * (0.5 + 0.9 * rnd()) * (1 - 0.55 * frontness) * (1 - 0.25 * sideness);
+      const width = style.width * (0.7 + 0.6 * rnd());
+      const shade = 0.72 + 0.5 * rnd();
+      const r = base.r * shade, g = base.g * shade, b = base.b * shade;
+      const startIndex = positions.length / 3;
+
+      for (let sIdx = 0; sIdx <= SEGMENTS; sIdx++) {
+        const t = sIdx / SEGMENTS;
+        const arc = len * t;
+        const lift = style.lift * Math.sin(Math.PI * Math.min(1, t * 0.9)) + 0.0009;
+        const cx = px + rn.x * lift + tangent.x * arc;
+        const cy = py + rn.y * lift + tangent.y * arc - len * 0.45 * t * t;
+        const cz = pz + rn.z * lift + tangent.z * arc - 0.22 * arc;
+        const w = width * (1 - t * 0.6) * 0.5;
+        positions.push(cx - side.x * w, cy - side.y * w, cz - side.z * w);
+        positions.push(cx + side.x * w, cy + side.y * w, cz + side.z * w);
+        normals.push(rn.x, rn.y, rn.z, rn.x, rn.y, rn.z);
+        uvs.push(0, t, 1, t);
+        colours.push(r, g, b, r, g, b);
+        if (sIdx > 0) {
+          const a0 = startIndex + (sIdx - 1) * 2;
+          indices.push(a0, a0 + 1, a0 + 2, a0 + 1, a0 + 3, a0 + 2);
+        }
+      }
     }
-    indices.push(v0, v0 + 1, v0 + 2, v0, v0 + 2, v0 + 3);
-    count++;
-    if (count > 4000) break;
   }
   if (indices.length === 0) return null;
   return {
