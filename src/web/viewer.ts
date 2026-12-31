@@ -131,7 +131,8 @@ export class Viewer {
     const dt = this.clock.getDelta();
     if (this.mixer) this.mixer.update(dt);
     this.controls.update();
-    this.bokeh.uniforms['focus'].value = this.camera.position.distanceTo(this.controls.target);
+    const bokehUniforms = (this.bokeh as unknown as { uniforms: Record<string, { value: number }> }).uniforms;
+    bokehUniforms['focus'].value = this.camera.position.distanceTo(this.controls.target);
     this.composer.render();
   }
 
