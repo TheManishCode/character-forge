@@ -7,8 +7,9 @@ import {
 import { HAIR_STYLE_LABELS } from '../core/hair';
 import { CLIP_LIST, ClipName } from '../core/animations';
 import { BuiltCharacter, Quality, buildCharacter } from '../core/character';
+import { ParsedObj, parseObj } from '../core/cc0Head';
 import { downloadBuffer, exportGLB } from '../core/export';
-import { Viewer } from './viewer';
+import { ViewAngle, Viewer } from './viewer';
 import { chips, colourRow, el, section, slider, swatches } from './ui';
 
 const viewport = document.getElementById('viewport')!;
@@ -27,6 +28,17 @@ const viewer = new Viewer(viewport);
 
 let params: CharacterParams = loadFromHash() ?? { ...DEFAULT_PARAMS, outfit: { ...DEFAULT_PARAMS.outfit } };
 let built: BuiltCharacter | null = null;
+// The CC0 head base loads once, then every rebuild uses it.
+let cc0Head: ParsedObj | null = null;
+fetch(`${import.meta.env.BASE_URL}base/makehuman-base.obj`)
+  .then((r) => (r.ok ? r.text() : Promise.reject(new Error(String(r.status)))))
+  .then((text) => {
+    cc0Head = parseObj(text);
+    rebuild('final');
+  })
+  .catch(() => {
+    // Falls back to the procedural head; the demo still works.
+  });
 let buildTimer: number | null = null;
 let pendingQuality: Quality = 'final';
 let lastPreset = 'average';
@@ -38,7 +50,7 @@ function rebuild(quality: Quality): void {
   buildTimer = window.setTimeout(() => {
     buildTimer = null;
     const t0 = performance.now();
-    const next = buildCharacter(params, { quality });
+    const next = buildCharacter(params, { quality, cc0Head });
     built = next;
     viewer.setCharacter(next, true);
     readout.verts.textContent = `${next.stats.vertices.toLocaleString()} vertices`;
@@ -234,7 +246,9 @@ function metres(v: number): string {
     { id: 'three-quarter', label: 'Three quarter' },
     { id: 'side', label: 'Side' },
     { id: 'back', label: 'Back' },
-  ], 'three-quarter', (id) => viewer.setView(id as 'front')));
+    { id: 'face', label: 'Face' },
+    { id: 'face-three-quarter', label: 'Face 3/4' },
+  ], 'three-quarter', (id) => viewer.setView(id as ViewAngle)));
   railBody.append(s.el);
 }
 
@@ -282,7 +296,7 @@ rebuild('final');
   get params() { return params; },
   set(next: Partial<CharacterParams>) { patch(next); },
   build(quality: Quality = 'final') { rebuild(quality); return built?.stats; },
-  view(angle: 'front' | 'three-quarter' | 'side' | 'back') { viewer.setView(angle); },
+  view(angle: ViewAngle) { viewer.setView(angle); },
   clip(name: ClipName) { viewer.playClip(name); },
   stats() { return built?.stats; },
   THREE,
