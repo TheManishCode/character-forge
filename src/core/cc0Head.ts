@@ -1247,6 +1247,10 @@ export interface ProxyFit {
   weight: Float32Array;
   /** Offset in decimetres added after interpolation. */
   offset: Float32Array;
+  /** Per-vertex multipliers for that offset, from the x/y/z_scale lines. */
+  scaleX: Float32Array;
+  scaleY: Float32Array;
+  scaleZ: Float32Array;
 }
 
 /**
@@ -1258,9 +1262,26 @@ export function parseProxyFit(text: string): ProxyFit {
   const idx: number[] = [];
   const wgt: number[] = [];
   const off: number[] = [];
+  // x_scale / y_scale / z_scale <first> <last> <factor> scale the per-vertex
+  // offset over a range of proxy vertices. The offsets alone are the shape of the
+  // garment against the body; these multipliers are how far it is pushed off it.
+  // Without them the mesh is placed exactly on the skin, so the body pokes
+  // through it wherever the two disagree.
+  const scales: { axis: number; first: number; last: number; factor: number }[] = [];
   for (const line of text.split('\n')) {
+    const head = line.trim().split(/\s+/);
+    if (head[0] === 'x_scale' || head[0] === 'y_scale' || head[0] === 'z_scale') {
+      const axis = head[0] === 'x_scale' ? 0 : head[0] === 'y_scale' ? 1 : 2;
+      const first = Number(head[1]);
+      const last = Number(head[2]);
+      const factor = Number(head[3]);
+      if (Number.isFinite(first) && Number.isFinite(last) && Number.isFinite(factor)) {
+        scales.push({ axis, first, last, factor });
+      }
+      continue;
+    }
     if (line.length === 0 || line.charCodeAt(0) === 35) continue; // '#'
-    const parts = line.trim().split(/\s+/);
+    const parts = head;
     if (parts.length !== 9) continue;
     const nums = parts.map(Number);
     if (!nums.every((n) => Number.isFinite(n))) continue;
@@ -1268,10 +1289,23 @@ export function parseProxyFit(text: string): ProxyFit {
     wgt.push(nums[3], nums[4], nums[5]);
     off.push(nums[6], nums[7], nums[8]);
   }
+  const fitCount = idx.length / 3;
+  const scaleX = new Float32Array(fitCount).fill(1);
+  const scaleY = new Float32Array(fitCount).fill(1);
+  const scaleZ = new Float32Array(fitCount).fill(1);
+  for (const r of scales) {
+    const target = r.axis === 0 ? scaleX : r.axis === 1 ? scaleY : scaleZ;
+    const from = Math.max(0, Math.min(fitCount, r.first));
+    const to = Math.max(0, Math.min(fitCount, r.last + 1));
+    for (let v = from; v < to; v++) target[v] = r.factor;
+  }
   return {
     index: new Uint32Array(idx),
     weight: new Float32Array(wgt),
     offset: new Float32Array(off),
+    scaleX,
+    scaleY,
+    scaleZ,
   };
 }
 
@@ -1309,9 +1343,9 @@ export function fitProxy(parsed: ParsedObj, fit: ProxyFit, base: ParsedObj): Flo
       y += bp[si * 3 + 1] * w;
       z += bp[si * 3 + 2] * w;
     }
-    out[v * 3] = x + fit.offset[pv * 3];
-    out[v * 3 + 1] = y + fit.offset[pv * 3 + 1];
-    out[v * 3 + 2] = z + fit.offset[pv * 3 + 2];
+    out[v * 3] = x + fit.offset[pv * 3] * fit.scaleX[pv];
+    out[v * 3 + 1] = y + fit.offset[pv * 3 + 1] * fit.scaleY[pv];
+    out[v * 3 + 2] = z + fit.offset[pv * 3 + 2] * fit.scaleZ[pv];
   }
   return out;
 }
