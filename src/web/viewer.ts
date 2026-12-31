@@ -6,6 +6,11 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { BokehPass } from 'three/examples/jsm/postprocessing/BokehPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import type { BuiltCharacter } from '../core/character';
 import type { ClipName } from '../core/animations';
 
@@ -23,6 +28,9 @@ export class Viewer {
   private clock = new THREE.Clock();
   private container: HTMLElement;
   private observer: ResizeObserver;
+  private composer: EffectComposer;
+  private bokeh: BokehPass;
+  private greyMaterials = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>();
 
   constructor(container: HTMLElement) {
     this.container = container;
@@ -40,7 +48,8 @@ export class Viewer {
 
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.scene.environmentIntensity = 0.45;
+    this.scene.environmentIntensity = 0.8;
+    RectAreaLightUniformsLib.init();
 
     this.camera = new THREE.PerspectiveCamera(34, container.clientWidth / container.clientHeight, 0.05, 60);
     this.camera.position.set(1.35, 1.5, 2.9);
@@ -53,10 +62,15 @@ export class Viewer {
     this.controls.maxPolarAngle = Math.PI * 0.52;
     this.controls.target.set(0, 1.0, 0);
 
-    const hemi = new THREE.HemisphereLight(0xbcd0e0, 0x1a1a18, 0.55);
-    this.scene.add(hemi);
+    // Soft-box key. A directional light is a sun: it gives one hard specular
+    // dot and no catchlight shape. A large area light in front-right is what
+    // puts a window in the eye and a gradient across the cheek.
+    const softbox = new THREE.RectAreaLight(0xfff4e6, 9, 1.8, 1.3);
+    softbox.position.set(1.6, 2.15, 1.9);
+    softbox.lookAt(0, 1.55, 0);
+    this.scene.add(softbox);
 
-    const key = new THREE.DirectionalLight(0xfff1dd, 3.1);
+    const key = new THREE.DirectionalLight(0xfff1dd, 1.5);
     key.position.set(2.4, 3.6, 2.6);
     key.castShadow = true;
     key.shadow.mapSize.set(2048, 2048);
@@ -71,11 +85,12 @@ export class Viewer {
     key.shadow.radius = 3;
     this.scene.add(key);
 
-    const fill = new THREE.DirectionalLight(0xcfe0f0, 0.85);
-    fill.position.set(-2.8, 1.8, 1.6);
+    const fill = new THREE.RectAreaLight(0xd6e4f2, 2.4, 2.2, 1.8);
+    fill.position.set(-2.2, 1.9, 1.4);
+    fill.lookAt(0, 1.5, 0);
     this.scene.add(fill);
 
-    const rim = new THREE.DirectionalLight(0xffe8c8, 1.5);
+    const rim = new THREE.DirectionalLight(0xffe8c8, 1.1);
     rim.position.set(-0.8, 2.4, -3.2);
     this.scene.add(rim);
 
@@ -86,6 +101,16 @@ export class Viewer {
     floor.receiveShadow = true;
     floor.position.y = 0.001;
     this.scene.add(floor);
+
+    // Post chain: the film layer the build order asks for. ACES tone mapping and
+    // sRGB output happen in OutputPass at the end, depth of field is focused on
+    // the eyes, which is what a real 85 mm portrait lens does at this distance.
+    this.composer = new EffectComposer(this.renderer);
+    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.bokeh = new BokehPass(this.scene, this.camera, { focus: 1.2, aperture: 0.00022, maxblur: 0.011 });
+    this.composer.addPass(this.bokeh);
+    this.composer.addPass(new OutputPass());
+    this.composer.setSize(container.clientWidth, container.clientHeight);
 
     this.observer = new ResizeObserver(() => this.resize());
     this.observer.observe(container);
@@ -99,13 +124,15 @@ export class Viewer {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
+    this.composer.setSize(w, h);
   }
 
   private tick(): void {
     const dt = this.clock.getDelta();
     if (this.mixer) this.mixer.update(dt);
     this.controls.update();
-    this.renderer.render(this.scene, this.camera);
+    this.bokeh.uniforms['focus'].value = this.camera.position.distanceTo(this.controls.target);
+    this.composer.render();
   }
 
   setCharacter(built: BuiltCharacter, keepCamera = true): void {
@@ -155,6 +182,29 @@ export class Viewer {
     this.mixer.setTime(0);
   }
 
+  /** A real lens: the vertical field of view a lens of this focal length gives on a 24 mm sensor. */
+  setLens(focalMm: number): void {
+    this.camera.fov = (2 * Math.atan(12 / focalMm) * 180) / Math.PI;
+    this.camera.updateProjectionMatrix();
+  }
+
+  /** Grey-box mode: swap every surface for a neutral clay so the form is judged on its own. */
+  setGreybox(on: boolean): void {
+    if (!this.current) return;
+    this.current.root.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      if (on) {
+        if (this.greyMaterials.has(mesh)) return;
+        this.greyMaterials.set(mesh, mesh.material);
+        mesh.material = new THREE.MeshStandardMaterial({ color: 0x9a9a9a, roughness: 0.62, metalness: 0 });
+      } else {
+        const original = this.greyMaterials.get(mesh);
+        if (original) { mesh.material = original; this.greyMaterials.delete(mesh); }
+      }
+    });
+  }
+
   /** A still frame at a fixed angle, used by the README screenshots. */
   setView(angle: ViewAngle): void {
     const h = this.current?.params.height ?? 1.75;
@@ -179,6 +229,10 @@ export class Viewer {
       'face-three-quarter': [face * 0.55, headY + h * 0.01, face * 0.82],
       hands: [0, h * 0.46, h * 0.30],
     };
+    // An 85 mm portrait lens for the head, a 50 mm for the full figure. Focal
+    // length changes the perspective, which is half of why phone shots of faces
+    // look wrong.
+    this.setLens(angle.startsWith('face') ? 85 : 50);
     this.camera.position.set(...positions[angle]);
     this.controls.target.set(...targets[angle]);
     this.controls.update();
