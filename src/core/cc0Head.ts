@@ -251,11 +251,10 @@ export function baseLayerGeometry(body: THREE.BufferGeometry, L: Landmarks, thic
     pos[i * 3 + 1] = src.getY(i) + nrm.getY(i) * thickness;
     pos[i * 3 + 2] = src.getZ(i) + nrm.getZ(i) * thickness;
   }
-  // Cut at the collarbone, not at the jaw: a neckline there is what a base
-  // layer looks like, and the edge sits on a wide convex surface where the cut
-  // triangles are least visible. Cutting at the jaw put a ragged ring of skin
-  // through the middle of the neck.
-  const yTop = L.shoulderY + 0.02;
+  // The cut runs up to the chin, so the whole neck is covered and the ragged
+  // triangle edge hides under the jaw instead of crossing the neck or the tops
+  // of the shoulders.
+  const yTop = L.chinY + L.headHeight * 0.01;
   const kept: number[] = [];
   for (let t = 0; t < idx.count; t += 3) {
     const a = idx.getX(t), b = idx.getX(t + 1), c = idx.getX(t + 2);
