@@ -506,6 +506,29 @@ rebuild('final');
     return bone + ' ' + axis + ' ' + deg;
   },
   greybox(on: boolean) { viewer.setGreybox(on); },
+  /** The eye map's own iris radius, measured off the drawn canvas. */
+  eyeMap() {
+    if (!cc0EyeTexture) return null;
+    const img = cc0EyeTexture.image as HTMLCanvasElement | HTMLImageElement | undefined;
+    if (!img) return null;
+    const w = (img as HTMLCanvasElement).width ?? 0;
+    const h = (img as HTMLCanvasElement).height ?? 0;
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const g = c.getContext('2d');
+    if (!g) return null;
+    g.drawImage(img as CanvasImageSource, 0, 0);
+    const mid = g.getImageData(0, Math.floor(h / 2), w, 1).data;
+    // Walk out from the centre until the pixel stops being iris-coloured
+    // (the iris is warm brown, the sclera is neutral and bright).
+    let lastIris = 0;
+    for (let x = Math.floor(w / 2); x < w; x++) {
+      const i = x * 4;
+      const r = mid[i], gg = mid[i + 1], b = mid[i + 2];
+      if (r > gg + 12 && gg > b && r < 205) lastIris = x;
+    }
+    return { mapSize: [w, h], irisRadiusPx: lastIris - w / 2, irisRadiusUv: +(((lastIris - w / 2) / w).toFixed(4)) };
+  },
   /** Where the eyeballs actually end up: world scale, position and radius. */
   eyes() {
     if (!built) return null;
