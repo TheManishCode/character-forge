@@ -48,6 +48,7 @@ let mhWeights: MhWeights | null = null;
 let cc0EyeTexture: THREE.Texture | null = null;
 // A hair proxy from the CC0 system kit, modelled for this skull.
 let cc0Hair: { parsed: ParsedObj; texture: THREE.Texture | null; fit: ProxyFit | null } | null = null;
+let cc0Garment: { parsed: ParsedObj; texture: THREE.Texture | null; fit: ProxyFit | null } | null = null;
 // The CC0 subsurface map that drives the skin's backlight term.
 let cc0SssMap: THREE.Texture | null = null;
 type SkinOverlays = {
@@ -139,6 +140,28 @@ async function loadCc0Base(): Promise<void> {
         }
       } catch {
         document.body.dataset.hair = 'failed';
+      }
+      try {
+        const gBase = cc0Url.replace(/makehuman-base\.obj$/, 'clothes/male_crude_tshirt/crude_male_shirt');
+        const gr = await fetch(`${gBase}.obj`);
+        if (gr.ok) {
+          const parsed = parseObj(await gr.text());
+          let tex: THREE.Texture | null = null;
+          try {
+            tex = await new THREE.TextureLoader().loadAsync(cc0Url.replace(/makehuman-base\.obj$/, 'clothes/male_crude_tshirt/crude_male_tex.png'));
+            tex.colorSpace = THREE.SRGBColorSpace;
+            tex.anisotropy = 4;
+          } catch { tex = null; }
+          let fit: ProxyFit | null = null;
+          try {
+            const mr = await fetch(`${gBase}.mhclo`);
+            if (mr.ok) fit = parseProxyFit(await mr.text());
+          } catch { fit = null; }
+          cc0Garment = { parsed, texture: tex, fit };
+          document.body.dataset.garment = 'loaded';
+        }
+      } catch {
+        document.body.dataset.garment = 'failed';
       }
       try {
         const wr = await fetch(weightsUrl);
@@ -246,7 +269,7 @@ function rebuild(quality: Quality): void {
   buildTimer = window.setTimeout(() => {
     buildTimer = null;
     const t0 = performance.now();
-    const next = buildCharacter(params, { quality, cc0Head, mhWeights, cc0EyeTexture, cc0Hair, cc0SssMap, cc0Overlays });
+    const next = buildCharacter(params, { quality, cc0Head, mhWeights, cc0EyeTexture, cc0Hair, cc0Garment, cc0SssMap, cc0Overlays });
     built = next;
     viewer.setCharacter(next, true);
     readout.verts.textContent = `${next.stats.vertices.toLocaleString()} vertices`;

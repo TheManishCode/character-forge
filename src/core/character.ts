@@ -50,6 +50,7 @@ export interface BuildOptions {
   cc0Eyes?: ParsedObj | null;
   /** A CC0 hair proxy modelled for the same skull, in the base mesh's space. */
   cc0Hair?: { parsed: ParsedObj; texture: THREE.Texture | null; fit: ProxyFit | null } | null;
+  cc0Garment?: { parsed: ParsedObj; texture: THREE.Texture | null; fit: ProxyFit | null } | null;
   cc0EyeTexture?: THREE.Texture | null;
   /** The CC0 subsurface map, sampled in the skin's backlight term. */
   cc0SssMap?: THREE.Texture | null;
@@ -187,19 +188,9 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
       disposables.push(bump);
     }
     addSkinned(cc0Body, bodyMat, 'body-cc0');
-    // A plain base layer, so the figure is never undressed. Thin, neutral, and
-    // deliberately shapeless: it is a floor, not a garment.
-    const layer = baseLayerGeometry(cc0Body, L);
-    if (layer.getIndex() && layer.getIndex()!.count > 0) {
-      const layerMat = new THREE.MeshStandardMaterial({
-        color: new THREE.Color('#4c525a'),
-        roughness: 0.92,
-        metalness: 0,
-        side: THREE.DoubleSide,
-      });
-      disposables.push(layerMat);
-      addSkinned(layer, layerMat, 'base-layer');
-    }
+    // The shell-cut base layer is gone. A garment cut out of the body's own
+    // surface has no thickness and no inside, so its edge reads as torn paper
+    // however smooth the cut is. The shirt is a real mesh from the CC0 asset set.
     // The body carries its own head, hands and feet, so the procedural ones must
     // not be added on top of it.
     cc0Eyes = eyeApertures(cc0Body.getAttribute('position').array as Float32Array, L);
@@ -251,6 +242,47 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
       continue;
     }
     addSkinned(geom, fabricMaterial(spec.color), `garment-${spec.slot}-${spec.id}`);
+  }
+
+  // The garment is its own mesh with its own topology, fitted onto the body
+  // through the asset's .mhclo: each garment vertex hangs from three base
+  // vertices with barycentric weights plus an offset. Its skin weights come from
+  // the body's own MakeHuman weights via the dominant base vertex, so the shirt
+  // deforms with the figure instead of drifting against it.
+  if (options.cc0Head && options.cc0Garment) {
+    const { parsed, texture, fit } = options.cc0Garment;
+    const fitted = fit ? fitProxy(parsed, fit, options.cc0Head) : null;
+    const seated = fitted ? { ...parsed, positions: fitted } : parsed;
+    const norm = transformLike(seated, options.cc0Head, L.height);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(norm.positions, 3));
+    g.setAttribute('uv', new THREE.BufferAttribute(norm.uvs, 2));
+    g.setIndex(new THREE.BufferAttribute(norm.indices, 1));
+    g.computeVertexNormals();
+    if (fit) {
+      const src = new Int32Array(parsed.vertexCount);
+      const srcProxy = parsed.sourceVertex;
+      for (let v = 0; v < parsed.vertexCount; v++) {
+        const pv = srcProxy ? srcProxy[v] : v;
+        let best = 0;
+        let bestW = -1;
+        for (let k = 0; k < 3; k++) {
+          const w = fit.weight[pv * 3 + k];
+          if (w > bestW) { bestW = w; best = fit.index[pv * 3 + k]; }
+        }
+        src[v] = best;
+      }
+      g.userData.sourceVertex = src;
+    }
+    const mat = new THREE.MeshStandardMaterial({
+      map: texture,
+      color: texture ? new THREE.Color('#ffffff') : new THREE.Color('#b8bcc4'),
+      roughness: 0.92,
+      metalness: 0,
+      side: THREE.DoubleSide,
+    });
+    addSkinned(g, mat, 'garment-shirt');
+    disposables.push(mat);
   }
 
   // Hair.
