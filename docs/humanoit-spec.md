@@ -93,44 +93,31 @@ or screenshot from that tool is in this repository or the demo, and none may be.
 
 ## What our column means
 
-`Ours` values are measured on the generated mesh at 1750 mm stature (vertex to
-sole), not read off a design intention:
+The five numbers in the table above were measured by hand before the harness
+existed and are kept only so the panel readings stay traceable. They are
+superseded: `scripts/measure.mjs` now measures both meshes with one set of
+definitions and writes the delta, and `docs/shape-profile.md` is its output for
+the current figure. Where the two disagree, the harness is right.
 
-| Measurement | Ours | Method |
-| --- | --- | --- |
-| Stature | 1750.0 mm | set by the height parameter |
-| Head height (vertex to chin) | 242.0 mm | chin plane to crown vertex on the head mesh |
-| Head breadth (excluding ears) | 187.0 mm | max lateral extent of the head mesh, ears excluded |
-| Bizygomatic breadth | 184.0 mm | widest point of the zygomatic arch |
-| Acromial breadth | 460.0 mm | outer edge of each acromion on the shoulder mesh |
+Measured that way, at a common stature of 1750 mm, our figure against the
+MakeHuman base it is cut from:
 
-Everything else in the `Ours` column is still blank. The remaining measures
-divide into three groups and each needs its own pass:
-
-- **Skeletal heights** (suprasternal, iliac crest, iliac spine, symphyseal,
-  trochanter, knee, ankle): readable from the landmark table in
-  `src/core/anatomy.ts`, which already carries `shoulderY`, `hipY`, `kneeY`,
-  `ankleY`, `crotchY`.
-- **Girths** (chest, waist, hip, thigh, calf, forearm, upper arm, foot, head):
-  need a horizontal slice through the built mesh and a perimeter around the
-  section, which nothing in the repo does yet.
-- **Small extremity measures** (hand and foot detail, condyle breadths, ball and
-  toe angles): need per-vertex landmark picking on the hand and foot meshes.
-
-## Where we stand
-
-Our figure is wider than Humanoit's at every breadth we can compare, and the
-same height at the head:
-
-| Comparison | Ours | Humanoit at 1750 | Difference |
+| Measurement | Base | Ours | Delta |
 | --- | --- | --- | --- |
-| Head height | 242.0 mm | 242.1 mm | -0.0% |
-| Head breadth | 187.0 mm | 166.6 mm | +12.3% |
-| Bizygomatic breadth | 184.0 mm | 151.2 mm | +21.7% |
-| Acromial breadth | 460.0 mm | 383.4 mm | +20.0% |
+| Head breadth | 184.1 mm | 168.8 mm | -8.3% |
+| Head depth | 202.1 mm | 202.0 mm | -0.1% |
+| Crown to neck minimum | 221.5 mm | 225.0 mm | +1.6% |
+| Neck breadth | 95.2 mm | 87.6 mm | -8.0% |
+| Shoulder section breadth | 560.0 mm | 557.9 mm | -0.4% |
+| Chest breadth | 299.0 mm | 303.9 mm | +1.6% |
+| Waist breadth | 253.2 mm | 253.0 mm | -0.1% |
+| Hip breadth | 397.9 mm | 397.5 mm | -0.1% |
 
-The head is the right height and too wide; the shoulders are a fifth too broad.
-That matches what the renders show: our figure reads as a heavy-set man where
-Evan reads as average build. Narrowing the head and the shoulder girdle is the
-single change that would move us closest to the reference, and it is a change to
-the body and head parameters, not to this table.
+That is the lateral warp doing exactly what it was asked to do and nothing else:
+the head and neck came in, the body below the shoulder is untouched.
+
+Against the panel numbers, head breadth is now 168.8 mm against 166.6, a 1.3%
+difference. The shoulder figure cannot be compared: the panel reports a bony
+acromion width and the harness reports the widest section below the neck, which
+on an A-posed figure is the deltoid line. Those are different measurements and
+the harness will not pretend otherwise.

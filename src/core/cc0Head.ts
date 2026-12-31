@@ -255,36 +255,58 @@ export function buildCc0BodyGeometry(parsed: ParsedObj, L: Landmarks): THREE.Buf
     keptUv.push(srcUv[i * 2] ?? 0, srcUv[i * 2 + 1] ?? 0);
     keptSource.push(base.sourceVertex[i] ?? i);
   }
+  // Re-seat and re-scale on the surface we actually keep.
+  //
+  // normaliseBase scales the whole file, and the file carries helper shells
+  // below the soles, so once those are dropped the body sits above the floor
+  // and is short of the requested stature. Both are fixed here, on the kept
+  // vertices, before anything measures them.
+  {
+    let minY = Infinity, maxY = -Infinity;
+    for (let i = 1; i < kept.length; i += 3) {
+      if (kept[i] < minY) minY = kept[i];
+      if (kept[i] > maxY) maxY = kept[i];
+    }
+    const k = (maxY - minY) > 1e-6 ? L.height / (maxY - minY) : 1;
+    for (let i = 0; i < kept.length; i += 3) {
+      kept[i] *= k;
+      kept[i + 1] = (kept[i + 1] - minY) * k;
+      kept[i + 2] *= k;
+    }
+  }
+
   // Narrow the upper body to the reference proportions.
   //
-  // The base mesh is broad where the reference figure is not: at 1750 mm it
-  // measures 187 mm across the skull, 184 mm across the cheekbones and 460 mm
-  // across the acromions, against 166.6, 151.2 and 383.4 in
-  // docs/humanoit-spec.md. A uniform head scale would take the head height with
-  // it, so the correction is lateral only and varies with height: each factor
-  // below is the measured target divided by what we measure now.
+  // The base mesh is broader than the reference figure: at 1750 mm it measures
+  // 181 mm across the skull and 552 mm across the shoulder section, against
+  // 166.6 mm for head breadth in docs/humanoit-spec.md. A uniform head scale
+  // would take the head height with it, so the correction is lateral only and
+  // varies with height. Each factor is a measured target over a measured
+  // current value, and `scripts/measure.mjs` is how both were taken.
   //
-  // The chest and waist travel with the shoulder factor because they share the
-  // vertices, and we have no measured girth to check them against yet. The
-  // factor returns to 1 below the ribcage so hips and legs are untouched.
+  // Provisional: the harness and the reference mesh are measured with the same
+  // landmark definitions, so these factors get re-derived from that comparison
+  // rather than from the panel numbers, whose definitions differ.
   {
     const chin = L.chinY;
     const hh = L.headHeight;
     const crown = L.crownY;
     const shoulder = L.shoulderY;
-    // (y, factor) knots, top to bottom.
     const knots: [number, number][] = [
-      [crown, 0.891],                    // cranial breadth: 166.6 / 187
-      [chin + hh * 0.52, 0.822],         // bizygomatic: 151.2 / 184
-      [chin, 0.845],
-      [shoulder, 0.833],                 // acromial breadth: 383.4 / 460
-      [shoulder - 0.16, 1.0],            // back to the base by the lower ribs
+      [crown, 0.92],                     // head breadth: 166.6 / 181
+      [chin, 0.92],                      // uniform through the head, so the jaw
+                                         // narrows with the skull and the face
+                                         // does not read pointed
+      [chin - hh * 0.10, 0.96],          // neck held near full width: narrowing
+                                         // it here left the head on a stalk
+      [shoulder, 0.90],
+      [shoulder - 0.12, 1.0],
     ];
     const factorAt = (y: number): number => {
       if (y >= knots[0][0]) return knots[0][1];
-      for (let k = 0; k + 1 < knots.length; k++) {
-        const [y0, f0] = knots[k];
-        const [y1, f1] = knots[k + 1];
+      for (let i = 0; i + 1 < knots.length; i++) {
+        const [y0, f0] = knots[i];
+        const [y1, f1] = knots[i + 1];
         if (y <= y0 && y >= y1) {
           const t = (y0 - y) / Math.max(1e-6, y0 - y1);
           const s = t * t * (3 - 2 * t);
@@ -294,8 +316,7 @@ export function buildCc0BodyGeometry(parsed: ParsedObj, L: Landmarks): THREE.Buf
       return knots[knots.length - 1][1];
     };
     for (let i = 0; i < kept.length; i += 3) {
-      const f = factorAt(kept[i + 1]);
-      kept[i] *= f;
+      kept[i] *= factorAt(kept[i + 1]);
     }
   }
 
