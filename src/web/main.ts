@@ -506,6 +506,27 @@ rebuild('final');
     return bone + ' ' + axis + ' ' + deg;
   },
   greybox(on: boolean) { viewer.setGreybox(on); },
+  /** Where the eyeballs actually end up: world scale, position and radius. */
+  eyes() {
+    if (!built) return null;
+    const out: unknown[] = [];
+    built.root.updateMatrixWorld(true);
+    built.root.traverse((o) => {
+      if (o.name !== 'eyeball') return;
+      const p = new THREE.Vector3();
+      const q = new THREE.Quaternion();
+      const sc = new THREE.Vector3();
+      o.matrixWorld.decompose(p, q, sc);
+      const g = (o as THREE.Mesh).geometry;
+      g.computeBoundingSphere();
+      out.push({
+        world: [p.x, p.y, p.z].map((v) => +v.toFixed(4)),
+        scale: [sc.x, sc.y, sc.z].map((v) => +v.toFixed(4)),
+        radius_mm: +((g.boundingSphere?.radius ?? 0) * 1000).toFixed(2),
+      });
+    });
+    return out;
+  },
   stats() { return built?.stats; },
   THREE,
 };
