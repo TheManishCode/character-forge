@@ -78,7 +78,7 @@ export function handJoints(p: CharacterParams, L: Landmarks, side: -1 | 1): Fing
 
   // Palm frame: down the arm, across the palm, forward out of the palm.
   const knuckleLine = add3(f.wrist, mul(f.down, f.palmLen * 0.98));
-  const totalLens = [0.40, 0.44, 0.41, 0.33];
+  const totalLens = [0.44, 0.48, 0.45, 0.36];
   const spreads = [-1.5, -0.5, 0.5, 1.5];
 
   const push = (finger: FingerName, idx: number, pos: Vec3) => {
@@ -137,16 +137,16 @@ export function buildHand(p: CharacterParams, L: Landmarks, side: -1 | 1): Extre
   const knuckleA = add3(knuckleMid, mul(f.across, f.palmW * 0.42));
   const knuckleB = add3(knuckleMid, mul(f.across, -f.palmW * 0.42));
   add(
-    sdCapsule(knuckleA, knuckleB, f.palmT * 0.95),
+    sdCapsule(knuckleA, knuckleB, f.palmT * 0.55),
     sub(palmCentre, [reach, reach, reach]),
     add3(palmCentre, [reach, reach, reach]),
-    f.handLen * 0.05,
+    f.handLen * 0.03,
   );
   add(
-    sdRoundCone(add3(f.wrist, mul(f.down, f.palmLen * 0.06)), knuckleMid, f.palmT * 1.15, f.palmT * 1.0),
+    sdRoundCone(add3(f.wrist, mul(f.down, f.palmLen * 0.06)), knuckleMid, f.palmT * 0.85, f.palmT * 0.72),
     sub(palmCentre, [reach, reach, reach]),
     add3(palmCentre, [reach, reach, reach]),
-    f.handLen * 0.05,
+    f.handLen * 0.03,
   );
 
   const baseRadii: Record<FingerName, number> = {
@@ -198,7 +198,7 @@ export function buildHand(p: CharacterParams, L: Landmarks, side: -1 | 1): Extre
     sdCapsule(wristEnd, add3(f.wrist, mul(f.down, f.handLen * 0.08)), f.palmT * 0.95),
     sub(wristEnd, [f.palmT * 3, f.palmT * 3, f.palmT * 3]),
     add3(f.wrist, [f.palmT * 3, f.palmT * 3, f.palmT * 3]),
-    f.handLen * 0.05,
+    f.handLen * 0.03,
   );
 
   const ext = f.handLen * 0.78;
