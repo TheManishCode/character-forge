@@ -451,7 +451,7 @@ export function cc0EyeTextureMap(irisHex = '#6b4a2f'): THREE.Texture | null {
     [0.2963 * size, (1 - 0.3002) * size],
     [0.7045 * size, (1 - 0.7036) * size],
   ];
-  const irisR = 0.098 * size;
+  const irisR = 0.115 * size;
 
   // Sclera: not white. A wet eye is warm off-white, greyer toward the back.
   ctx.fillStyle = '#efe9e2';

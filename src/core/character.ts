@@ -351,11 +351,13 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
         });
         const mesh = new THREE.Mesh(eye.geometry, mat);
         mesh.name = 'eyeball';
-        // Seat the eyeball a touch proud of the socket and a little larger than
-        // the raw mesh: MakeHuman's lids close over it more than ours do.
-        const s = ('scale' in eye && eye.scale ? eye.scale : 1) * 1.02;
+        // Seat the eyeball just proud of the socket. Sitting it further out
+        // left a ring of sclera above and below the iris, which is what made
+        // the eyes read as balls stuck on the face.
+        const s = ('scale' in eye && eye.scale ? eye.scale : 1) * 0.96;
         mesh.scale.setScalar(s);
-        mesh.position.z = eye.radius * 0.10;
+        mesh.position.z = eye.radius * 0.02;
+        mesh.position.y = eye.radius * 0.03;
         root.add(mesh);
         meshes.push(mesh);
         disposables.push(eye.geometry, mat);
