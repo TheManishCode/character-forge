@@ -9,6 +9,8 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import type { BuiltCharacter } from '../core/character';
 import type { ClipName } from '../core/animations';
 
+export type ViewAngle = 'front' | 'three-quarter' | 'side' | 'back' | 'face' | 'face-three-quarter' | 'hands';
+
 export class Viewer {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene: THREE.Scene;
@@ -154,18 +156,31 @@ export class Viewer {
   }
 
   /** A still frame at a fixed angle, used by the README screenshots. */
-  setView(angle: 'front' | 'three-quarter' | 'side' | 'back'): void {
+  setView(angle: ViewAngle): void {
     const h = this.current?.params.height ?? 1.75;
     const r = h * 1.9;
-    const target = new THREE.Vector3(0, h * 0.55, 0);
-    const positions: Record<typeof angle, [number, number, number]> = {
+    const headY = this.current ? this.current.landmarks.chinY + this.current.landmarks.headHeight * 0.5 : h * 0.9;
+    const face = h * 0.42;
+    const targets: Record<ViewAngle, [number, number, number]> = {
+      front: [0, h * 0.55, 0],
+      'three-quarter': [0, h * 0.55, 0],
+      side: [0, h * 0.55, 0],
+      back: [0, h * 0.55, 0],
+      face: [0, headY, 0],
+      'face-three-quarter': [0, headY, 0],
+      hands: [0, h * 0.47, 0],
+    };
+    const positions: Record<ViewAngle, [number, number, number]> = {
       front: [0, h * 0.62, r],
       'three-quarter': [r * 0.62, h * 0.7, r * 0.78],
       side: [r, h * 0.62, 0.02],
       back: [0, h * 0.62, -r],
+      face: [0, headY + h * 0.01, face],
+      'face-three-quarter': [face * 0.55, headY + h * 0.01, face * 0.82],
+      hands: [0, h * 0.46, h * 0.30],
     };
     this.camera.position.set(...positions[angle]);
-    this.controls.target.copy(target);
+    this.controls.target.set(...targets[angle]);
     this.controls.update();
   }
 }
