@@ -45,6 +45,8 @@ let mhWeights: MhWeights | null = null;
 // MakeHuman's own eyeballs and their sclera/iris texture.
 let cc0Eyes: ParsedObj | null = null;
 let cc0EyeTexture: THREE.Texture | null = null;
+// A hair proxy from the CC0 system kit, modelled for this skull.
+let cc0Hair: { parsed: ParsedObj; texture: THREE.Texture | null } | null = null;
 
 const cc0Url = (import.meta.env.VITE_CC0_BASE as string | undefined) ?? `${import.meta.env.BASE_URL}base/makehuman-base.obj`;
 const cc0Fallbacks = [cc0Url];
@@ -78,6 +80,23 @@ async function loadCc0Base(): Promise<void> {
         }
       } catch {
         document.body.dataset.eyes = 'failed';
+      }
+      try {
+        const hairBase = cc0Url.replace(/makehuman-base\.obj$/, 'hair/short01');
+        const hr = await fetch(`${hairBase}.obj`);
+        if (hr.ok) {
+          const parsed = parseObj(await hr.text());
+          let tex: THREE.Texture | null = null;
+          try {
+            tex = await new THREE.TextureLoader().loadAsync(`${hairBase}_diffuse.png`);
+            tex.colorSpace = THREE.SRGBColorSpace;
+            tex.anisotropy = 4;
+          } catch { tex = null; }
+          cc0Hair = { parsed, texture: tex };
+          document.body.dataset.hair = 'loaded';
+        }
+      } catch {
+        document.body.dataset.hair = 'failed';
       }
       try {
         const wr = await fetch(weightsUrl);
@@ -158,7 +177,7 @@ function rebuild(quality: Quality): void {
   buildTimer = window.setTimeout(() => {
     buildTimer = null;
     const t0 = performance.now();
-    const next = buildCharacter(params, { quality, cc0Head, mhWeights, cc0Eyes, cc0EyeTexture });
+    const next = buildCharacter(params, { quality, cc0Head, mhWeights, cc0Eyes, cc0EyeTexture, cc0Hair });
     built = next;
     viewer.setCharacter(next, true);
     readout.verts.textContent = `${next.stats.vertices.toLocaleString()} vertices`;

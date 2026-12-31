@@ -9,7 +9,7 @@ import { CharacterParams, normaliseParams, skinToneHex } from './params';
 import { Landmarks, bodyBlobs, bodyBounds, computeLandmarks } from './anatomy';
 import { HeadGeometry, buildHead } from './head';
 import { MhWeights, skinFromMhWeights } from './mhWeights';
-import { ParsedObj, buildCc0BodyGeometry, buildCc0Eyes, buildCc0HairCards, buildCc0Head, buildCc0HairShell, eyeAnchorsFromBody, buildScalpShell, buildScalpCards } from './cc0Head';
+import { ParsedObj, normaliseBase, buildCc0BodyGeometry, buildCc0Eyes, buildCc0HairCards, buildCc0Head, buildCc0HairShell, eyeAnchorsFromBody, buildScalpShell, buildScalpCards } from './cc0Head';
 import { buildFoot, buildHand, handJoints } from './limbs';
 import { garmentField, garmentSpecs } from './garments';
 import { buildHair } from './hair';
@@ -46,6 +46,8 @@ export interface BuildOptions {
   cc0Head?: ParsedObj | null;
   /** MakeHuman's own eyeball mesh and its sclera/iris texture. */
   cc0Eyes?: ParsedObj | null;
+  /** A CC0 hair proxy modelled for the same skull, in the base mesh's space. */
+  cc0Hair?: { parsed: ParsedObj; texture: THREE.Texture | null } | null;
   cc0EyeTexture?: THREE.Texture | null;
   /** Off until the shell's triangle edge is replaced by a groomed hairline. */
   scalpShell?: boolean;
@@ -219,7 +221,26 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
 
   // Hair.
   const hair = buildHair(p, L, head, res.hair);
-  if (options.cc0Head && p.hairStyle !== 'bald') {
+  if (options.cc0Head && options.cc0Hair && p.hairStyle !== 'bald') {
+    // A hair proxy is modelled for this skull in the base mesh's own space, so
+    // it seats on the head with the same normalisation the body gets.
+    const norm = normaliseBase(options.cc0Hair.parsed, L.height);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(norm.positions, 3));
+    g.setAttribute('uv', new THREE.BufferAttribute(norm.uvs, 2));
+    g.setIndex(new THREE.BufferAttribute(norm.indices, 1));
+    g.computeVertexNormals();
+    const mat = new THREE.MeshStandardMaterial({
+      map: options.cc0Hair.texture,
+      color: new THREE.Color(p.hairColor).lerp(new THREE.Color('#ffffff'), 0.55),
+      roughness: 0.55,
+      metalness: 0,
+      side: THREE.DoubleSide,
+      alphaTest: 0.3,
+    });
+    addSkinned(g, mat, 'hair-proxy', 'Head');
+    disposables.push(mat);
+  } else if (options.cc0Head && p.hairStyle !== 'bald') {
     // Short hair as a scalp shell cut from the body mesh. Cards come later; a
     // bare cranium reads as a mannequin no matter how the skin is lit.
     const cards = buildScalpCards(cc0BodyGeom!, L, p.hairColor, 0.5, p.hairStyle);
