@@ -133,7 +133,7 @@ export function buildCc0Head(parsed: ParsedObj, L: Landmarks): { geometry: THREE
   geometry.setIndex(new THREE.BufferAttribute(new Uint32Array(tris), 1));
   // Weld duplicated OBJ vertices so the head shades smooth rather than faceted.
   geometry = mergeVertices(geometry, 1e-4);
-  geometry = loopSubdivide(geometry, 2);
+  geometry = loopSubdivide(geometry, 3);
   geometry = mergeVertices(geometry, 1e-5);
   geometry.computeVertexNormals();
 
