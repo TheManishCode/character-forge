@@ -8,7 +8,7 @@ import { SDFField, Vec3, polygonize } from './sdf';
 import { CharacterParams, normaliseParams, skinToneHex } from './params';
 import { Landmarks, bodyBlobs, bodyBounds, computeLandmarks } from './anatomy';
 import { HeadGeometry, buildHead } from './head';
-import { ParsedObj, buildCc0BodyGeometry, buildCc0HairCards, buildCc0Head, buildCc0HairShell } from './cc0Head';
+import { ParsedObj, buildCc0BodyGeometry, buildCc0HairCards, buildCc0Head, buildCc0HairShell, eyeAnchorsFromBody } from './cc0Head';
 import { buildFoot, buildHand, handJoints } from './limbs';
 import { garmentField, garmentSpecs } from './garments';
 import { buildHair } from './hair';
@@ -129,6 +129,9 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
     // fingers, feet and a face with eyelids.
     const cc0Body = buildCc0BodyGeometry(options.cc0Head, L);
     addSkinned(cc0Body, skinMat, 'body-cc0');
+    // The body carries its own head, hands and feet, so the procedural ones must
+    // not be added on top of it.
+    cc0Eyes = eyeAnchorsFromBody(cc0Body, L);
   } else {
     const bodyGeom = geometryFromField(bodyField, 2);
     addSkinned(bodyGeom, skinMat, 'body');
@@ -140,9 +143,6 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
   if (options.cc0Head) {
     const built = buildCc0Head(options.cc0Head, L);
     cc0Ref = built;
-    // With the full MakeHuman body the head is part of the body mesh, so the cut
-    // head is kept only for its eye anchors and hairline.
-    cc0Eyes = built.eyes;
   } else {
     const headGeom = geometryFromField(headField, 1);
     const headMat = skinMaterial(skinHex, true);
@@ -151,7 +151,7 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
   }
 
   // Hands.
-  for (const side of [-1, 1] as const) {
+  for (const side of (options.cc0Head ? [] : ([-1, 1] as const))) {
     const hand = buildHand(p, L, side);
     const field = new SDFField(hand.bounds.min, hand.bounds.max, res.hand);
     for (const blob of hand.blobs) field.add(blob);
@@ -160,7 +160,7 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
   }
 
   // Feet, unless shoes hide them.
-  if (p.outfit.shoes === 'none') {
+  if (p.outfit.shoes === 'none' && !options.cc0Head) {
     for (const side of [-1, 1] as const) {
       const foot = buildFoot(p, L, side);
       const field = new SDFField(foot.bounds.min, foot.bounds.max, res.hand);
@@ -170,8 +170,9 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
     }
   }
 
-  // Clothing.
-  for (const spec of garmentSpecs(p)) {
+  // Clothing. The procedural garments are cut around the SDF body; on the
+  // MakeHuman mesh they float, so they wait for a re-seat.
+  for (const spec of (options.cc0Head ? [] : garmentSpecs(p))) {
     const { field } = garmentField(p, L, spec, res.garment);
     const geom = geometryFromField(field, 1);
     if (geom.getAttribute('position').count === 0) {
