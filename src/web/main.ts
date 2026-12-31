@@ -790,14 +790,15 @@ else document.body.dataset.building = 'true';
       }
       if (!inBand.length) return null;
       inBand.sort((a, b) => a - b);
-      let lo = 0;
-      let hi = inBand.length - 1;
-      for (let i = 1; i < inBand.length; i++) {
-        if (inBand[i] - inBand[i - 1] > gap) {
-          if (inBand[i - 1] < 0) lo = i;
-          else { hi = i - 1; break; }
-        }
-      }
+      // Walk out from the centre line until a real gap, so the run that contains
+      // x = 0 is the torso and the arms beyond the gap are left out.
+      let k = 0;
+      while (k < inBand.length && inBand[k] < 0) k++;
+      if (k >= inBand.length) k = inBand.length - 1;
+      let lo = k;
+      let hi = k;
+      while (lo > 0 && inBand[lo] - inBand[lo - 1] <= gap) lo--;
+      while (hi < inBand.length - 1 && inBand[hi + 1] - inBand[hi] <= gap) hi++;
       return +(inBand[hi] - inBand[lo]).toFixed(4);
     };
     /** Width across the face plane only, so ears cannot be read as cheekbones. */
