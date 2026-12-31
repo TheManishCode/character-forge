@@ -543,17 +543,6 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
     disposables.push(mat);
   }
 
-  // Layering. The shirt and the trousers overlap between the shirt hem and the
-  // trouser waistband, and both were cleared only against the body, so the two
-  // cloths intersect each other and the waistband shows through the shirt as a
-  // torn band. The shirt is worn over the trousers, so it is cleared against
-  // them as well.
-  if (shirtGeometry && pantsGeometry) {
-    const layered = pushOutsideBody(shirtGeometry, pantsGeometry, 0.006);
-    pushMoved += layered.moved;
-    pushMax = Math.max(pushMax, layered.max);
-  }
-
   // Trousers, from the same kit and through the same fit path as the shirt:
   // .mhclo barycentric fit, skin weights from the dominant base vertex, and the
   // same 3 mm clearance. Anything the shirt gets right, this gets right.
@@ -608,6 +597,17 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
     pantsGeometry = g;
     addSkinned(g, mat, 'garment-pants');
     disposables.push(mat);
+  }
+
+  // Layering. The shirt and the trousers overlap between the shirt hem and the
+  // trouser waistband, and both were cleared only against the body, so the two
+  // cloths intersect each other and the waistband shows through the shirt as a
+  // torn band. The shirt is worn over the trousers, so it is cleared against
+  // them as well.
+  if (shirtGeometry && pantsGeometry) {
+    const layered = pushOutsideBody(shirtGeometry, pantsGeometry, 0.006);
+    pushMoved += layered.moved;
+    pushMax = Math.max(pushMax, layered.max);
   }
 
   // Hair.
