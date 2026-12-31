@@ -276,6 +276,7 @@ export function clipToSurface(
   };
   // A crossing point on an edge is shared by both triangles that use that edge.
   const edgePoint = new Map<string, number>();
+  const isSplitVertex = new Set<number>();
   const split = (i: number, j: number, ti: number, tj: number): number => {
     const key = i < j ? `${i}_${j}` : `${j}_${i}`;
     const seen = edgePoint.get(key);
@@ -298,6 +299,7 @@ export function clipToSurface(
       outUv.push(uv.getX(i) + (uv.getX(j) - uv.getX(i)) * t, uv.getY(i) + (uv.getY(j) - uv.getY(i)) * t);
     }
     edgePoint.set(key, n);
+    isSplitVertex.add(n);
     return n;
   };
 
@@ -329,8 +331,11 @@ export function clipToSurface(
     // is a boundary of the clipped surface.
     for (let k = 0; k < poly.length; k++) {
       const i = poly[k], j = poly[(k + 1) % poly.length];
-      const isSplit = i >= pos.count || j >= pos.count;
-      if (isSplit) boundary.push([i, j]);
+      // A boundary edge joins two points that lie on the cut line. Copied
+      // originals also get new indices, so testing the index range is not
+      // enough: without this the whole surface is reported as boundary and the
+      // hem is laid over the body everywhere.
+      if (isSplitVertex.has(i) && isSplitVertex.has(j)) boundary.push([i, j]);
     }
   }
 
@@ -1196,7 +1201,7 @@ export function buildScalpShell(geom: THREE.BufferGeometry, L: Landmarks, thickn
   // a rust rim along the hairline.
   // The cap runs a little below the hairline the proxy uses, so the proxy
   // overlaps it instead of leaving a band of bare scalp between the two.
-  const aboveHairline = clipToSurface(shell, (x, y, z) => y - (hairlineAt(x, z) - headH * 0.03 + wobble(x, z) * headH * 0.05));
+  const aboveHairline = clipToSurface(shell, (x, y, z) => y - (hairlineAt(x, z) - headH * 0.06 + wobble(x, z) * headH * 0.05));
   const insideSides = clipToSurface(aboveHairline.geometry, (x) => maxAbsX * 0.94 - Math.abs(x));
   const out = insideSides.geometry;
   if (!out.getIndex() || out.getIndex()!.count === 0) return null;
