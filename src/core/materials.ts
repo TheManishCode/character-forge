@@ -444,9 +444,13 @@ export function cc0EyeTextureMap(irisHex = '#6b4a2f'): THREE.Texture | null {
   canvas.height = size;
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
-  const cx = 0.2964 * size;
-  // Texture V runs bottom-up, so the island's V maps to a flipped canvas row.
-  const cy = (1 - 0.3001) * size;
+  // Each eyeball gets its own UV island, so the map carries two irises: the
+  // front ring of the left eye projects to (0.2963, 0.3002) and the right to
+  // (0.7045, 0.7036).
+  const centres: [number, number][] = [
+    [0.2963 * size, (1 - 0.3002) * size],
+    [0.7045 * size, (1 - 0.7036) * size],
+  ];
   const irisR = 0.098 * size;
 
   // Sclera: not white. A wet eye is warm off-white, greyer toward the back.
@@ -457,8 +461,10 @@ export function cc0EyeTextureMap(irisHex = '#6b4a2f'): THREE.Texture | null {
   const px = img.data;
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
-      const dx = x - cx, dy = y - cy;
-      const d = Math.sqrt(dx * dx + dy * dy) / irisR;
+      let d = Infinity;
+      for (const [ex, ey] of centres) {
+        d = Math.min(d, Math.sqrt((x - ex) * (x - ex) + (y - ey) * (y - ey)) / irisR);
+      }
       const i = (y * size + x) * 4;
       if (d < 1.02) continue;
       const v = veins((x / size) * 40, (y / size) * 40);
@@ -471,33 +477,34 @@ export function cc0EyeTextureMap(irisHex = '#6b4a2f'): THREE.Texture | null {
   }
   ctx.putImageData(img, 0, 0);
 
-  const base = new THREE.Color(irisHex);
-  const dark = base.clone().multiplyScalar(0.35);
-  const light = base.clone().lerp(new THREE.Color('#c39a6a'), 0.55);
-  const fibres = valueNoise(71);
-  const ring = ctx.createRadialGradient(cx, cy, irisR * 0.30, cx, cy, irisR);
-  ring.addColorStop(0, `#${light.getHexString()}`);
-  ring.addColorStop(0.45, `#${base.getHexString()}`);
-  ring.addColorStop(0.86, `#${dark.getHexString()}`);
-  ring.addColorStop(1, '#1b1008');
-  ctx.save();
-  ctx.beginPath();
-  ctx.arc(cx, cy, irisR, 0, Math.PI * 2);
-  ctx.clip();
-  ctx.fillStyle = ring;
-  ctx.fillRect(cx - irisR, cy - irisR, irisR * 2, irisR * 2);
-  // Radial fibres, densest at the collarette.
-  for (let k = 0; k < 420; k++) {
-    const a = (k / 420) * Math.PI * 2 + fibres(k * 0.37, 0.5) * 0.9;
-    const r0 = irisR * (0.30 + fibres(k * 0.11, 1.7) * 0.10);
-    const r1 = irisR * (0.86 + fibres(k * 0.53, 2.3) * 0.12);
-    const shade = fibres(k * 0.19, 3.1);
-    ctx.strokeStyle = shade > 0.5 ? 'rgba(232,206,170,0.20)' : 'rgba(30,18,10,0.22)';
-    ctx.lineWidth = 1 + shade * 1.6;
+  for (const [cx, cy] of centres) {
+    const base = new THREE.Color(irisHex);
+    const dark = base.clone().multiplyScalar(0.35);
+    const light = base.clone().lerp(new THREE.Color('#c39a6a'), 0.55);
+    const fibres = valueNoise(71);
+    const ring = ctx.createRadialGradient(cx, cy, irisR * 0.30, cx, cy, irisR);
+    ring.addColorStop(0, `#${light.getHexString()}`);
+    ring.addColorStop(0.45, `#${base.getHexString()}`);
+    ring.addColorStop(0.86, `#${dark.getHexString()}`);
+    ring.addColorStop(1, '#1b1008');
+    ctx.save();
     ctx.beginPath();
-    ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
-    ctx.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
-    ctx.stroke();
+    ctx.arc(cx, cy, irisR, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.fillStyle = ring;
+    ctx.fillRect(cx - irisR, cy - irisR, irisR * 2, irisR * 2);
+    // Radial fibres, densest at the collarette.
+    for (let k = 0; k < 420; k++) {
+      const a = (k / 420) * Math.PI * 2 + fibres(k * 0.37, 0.5) * 0.9;
+      const r0 = irisR * (0.30 + fibres(k * 0.11, 1.7) * 0.10);
+      const r1 = irisR * (0.86 + fibres(k * 0.53, 2.3) * 0.12);
+      const shade = fibres(k * 0.19, 3.1);
+      ctx.strokeStyle = shade > 0.5 ? 'rgba(232,206,170,0.20)' : 'rgba(30,18,10,0.22)';
+      ctx.lineWidth = 1 + shade * 1.6;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
+      ctx.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
+      ctx.stroke();
   }
   // Limbus: a dark rim, then the pupil dead centre.
   ctx.strokeStyle = '#150c05';
@@ -510,6 +517,7 @@ export function cc0EyeTextureMap(irisHex = '#6b4a2f'): THREE.Texture | null {
   ctx.arc(cx, cy, irisR * 0.33, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
+  }
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
