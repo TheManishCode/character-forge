@@ -453,8 +453,10 @@ export function eyeSurfaceTexture(irisHex = '#6b4a2f'): THREE.Texture | null {
   const cy = 0.5 * size;
   const irisR = IRIS_UV_RADIUS * size;
 
-  // Sclera: not white. A wet eye is warm off-white, greyer toward the back.
-  ctx.fillStyle = '#efe9e2';
+  // Sclera: not white. Measured off the render, ours came out at 230,230,229 -
+  // pure white - which is why two eyes read as pale almonds stuck on the face.
+  // A real sclera sits around 190-210 and is darkest under the upper lid.
+  ctx.fillStyle = '#c9c0b6';
   ctx.fillRect(0, 0, size, size);
   const veins = valueNoise(23);
   const img = ctx.getImageData(0, 0, size, size);
@@ -466,9 +468,13 @@ export function eyeSurfaceTexture(irisHex = '#6b4a2f'): THREE.Texture | null {
       const i = (y * size + x) * 4;
       const v = veins((x / size) * 40, (y / size) * 40);
       const far = Math.min(1, Math.max(0, (d - 1.1) / 2.2));
-      px[i] = Math.min(255, 214 + v * 34 + far * 12);
-      px[i + 1] = Math.min(255, 226 + v * 22 - far * 10);
-      px[i + 2] = Math.min(255, 224 + v * 18 - far * 18);
+      // v runs 0 at the top of the map, which is the sclera under the upper
+      // lid: that is where a real eye is in shadow, and where ours had none.
+      const upper = Math.max(0, Math.min(1.4, (cy - y) / irisR));
+      const lid = 1 - 0.42 * Math.min(1, upper / 1.15);
+      px[i] = Math.min(255, Math.max(0, (198 + v * 16 + far * 10) * lid));
+      px[i + 1] = Math.min(255, Math.max(0, (190 + v * 14 - far * 8) * lid));
+      px[i + 2] = Math.min(255, Math.max(0, (182 + v * 12 - far * 14) * lid));
     }
   }
   ctx.putImageData(img, 0, 0);
