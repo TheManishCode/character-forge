@@ -23,7 +23,7 @@ export type Quality = 'draft' | 'final';
 
 const RES: Record<Quality, { body: number; head: number; hand: number; garment: number; hair: number }> = {
   draft: { body: 100, head: 96, hand: 52, garment: 74, hair: 64 },
-  final: { body: 160, head: 152, hand: 84, garment: 108, hair: 96 },
+  final: { body: 160, head: 152, hand: 124, garment: 128, hair: 96 },
 };
 
 export interface BuiltCharacter {
@@ -230,12 +230,13 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
       const world = bone.getWorldPosition(new THREE.Vector3());
       mesh.position.set(eye.centre[0] - world.x, eye.centre[1] - world.y, eye.centre[2] - world.z);
       mesh.name = eye.side > 0 ? 'eye-left' : 'eye-right';
-      mesh.scale.set(1, 1, 0.92);
+      mesh.scale.set(1, 0.78, 0.92);
       // The iris is a separate disc sitting just proud of the sclera and facing
       // forward, so it stays round and centred instead of sliding off a sphere map.
       const irisGeom = new THREE.CircleGeometry(eye.radius * 0.56, 40);
       const irisMesh = new THREE.Mesh(irisGeom, irisMat);
       irisMesh.position.set(0, 0, eye.radius * 1.01);
+      irisMesh.scale.set(1, 1 / 0.78, 1);
       irisMesh.name = eye.side > 0 ? 'iris-left' : 'iris-right';
       mesh.add(irisMesh);
       disposables.push(irisGeom);
