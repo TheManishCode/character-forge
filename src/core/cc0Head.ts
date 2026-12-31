@@ -613,6 +613,73 @@ export function buildCc0HairCards(
   };
 }
 
+/**
+ * MakeHuman's own eyeballs, in the base mesh's space: scaled and seated by the
+ * same transform the body gets, split into left and right. Each geometry is
+ * recentred on its own pivot so the mesh can simply be placed at `centre`.
+ */
+export function buildCc0Eyes(
+  parsed: ParsedObj,
+  base: ParsedObj,
+  L: Landmarks,
+): { side: -1 | 1; geometry: THREE.BufferGeometry; centre: Vec3; radius: number }[] {
+  const bp = base.positions;
+  let minY = Infinity, maxY = -Infinity;
+  for (let i = 1; i < bp.length; i += 3) {
+    if (bp[i] < minY) minY = bp[i];
+    if (bp[i] > maxY) maxY = bp[i];
+  }
+  const scale = L.height / (maxY - minY);
+  const p = parsed.positions;
+  const n = parsed.vertexCount;
+  const out = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    out[i * 3] = p[i * 3] * scale;
+    out[i * 3 + 1] = (p[i * 3 + 1] - minY) * scale;
+    out[i * 3 + 2] = p[i * 3 + 2] * scale;
+  }
+  const idx = parsed.indices;
+  const result: { side: -1 | 1; geometry: THREE.BufferGeometry; centre: Vec3; radius: number }[] = [];
+  for (const side of [-1, 1] as const) {
+    const keep: number[] = [];
+    for (let t = 0; t < idx.length; t += 3) {
+      const cx = (out[idx[t] * 3] + out[idx[t + 1] * 3] + out[idx[t + 2] * 3]) / 3;
+      if (side < 0 ? cx < 0 : cx >= 0) keep.push(idx[t], idx[t + 1], idx[t + 2]);
+    }
+    if (keep.length === 0) continue;
+    const used = new Set<number>(keep);
+    let minX = Infinity, maxX = -Infinity, minYY = Infinity, maxYY = -Infinity, minZ = Infinity, maxZ = -Infinity;
+    for (const i of used) {
+      minX = Math.min(minX, out[i * 3]); maxX = Math.max(maxX, out[i * 3]);
+      minYY = Math.min(minYY, out[i * 3 + 1]); maxYY = Math.max(maxYY, out[i * 3 + 1]);
+      minZ = Math.min(minZ, out[i * 3 + 2]); maxZ = Math.max(maxZ, out[i * 3 + 2]);
+    }
+    const centre: Vec3 = [(minX + maxX) / 2, (minYY + maxYY) / 2, (minZ + maxZ) / 2];
+    const radius = Math.max(maxX - minX, maxYY - minYY) / 2;
+    const geom = new THREE.BufferGeometry();
+    const vp: number[] = [];
+    const vu: number[] = [];
+    for (const i of used) {
+      vp.push(out[i * 3] - centre[0], out[i * 3 + 1] - centre[1], out[i * 3 + 2] - centre[2]);
+      const uv = parsed.uvs[i * 2] !== undefined ? [parsed.uvs[i * 2], parsed.uvs[i * 2 + 1]] : [0, 0];
+      vu.push(uv[0], uv[1]);
+    }
+    const remap = new Map<number, number>();
+    let next = 0;
+    for (const i of used) remap.set(i, next++);
+    const tri: number[] = [];
+    for (let k = 0; k < keep.length; k += 3) {
+      tri.push(remap.get(keep[k])!, remap.get(keep[k + 1])!, remap.get(keep[k + 2])!);
+    }
+    geom.setAttribute('position', new THREE.BufferAttribute(new Float32Array(vp), 3));
+    geom.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(vu), 2));
+    geom.setIndex(new THREE.BufferAttribute(new Uint32Array(tri), 1));
+    geom.computeVertexNormals();
+    result.push({ side, geometry: geom, centre, radius });
+  }
+  return result;
+}
+
 export const CC0_BASE_URL = '/base/makehuman-base.obj';
 
 /**
