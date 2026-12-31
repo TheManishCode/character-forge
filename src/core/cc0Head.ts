@@ -164,21 +164,30 @@ export function buildCc0BodyGeometry(parsed: ParsedObj, L: Landmarks): THREE.Buf
   // The asset ships helper shells alongside the body (hair planes, lashes, eye
   // and teeth parts). Keep only the largest connected surface: that is the body.
   const n = pos.length / 3;
+  // Vertices are split per texture coordinate, so connectivity has to be judged
+  // on position, not on index: weld identical positions first.
   const parent = new Int32Array(n);
   for (let i = 0; i < n; i++) parent[i] = i;
   const find = (i: number): number => {
     while (parent[i] !== i) { parent[i] = parent[parent[i]]; i = parent[i]; }
     return i;
   };
+  const weld = new Map<string, number>();
+  const weldId = new Int32Array(n);
+  for (let i = 0; i < n; i++) {
+    const key = `${Math.round(pos[i * 3] * 1e5)}|${Math.round(pos[i * 3 + 1] * 1e5)}|${Math.round(pos[i * 3 + 2] * 1e5)}`;
+    const seen = weld.get(key);
+    if (seen === undefined) { weld.set(key, i); weldId[i] = i; } else { weldId[i] = seen; }
+  }
   for (let t = 0; t < idx.length; t += 3) {
-    const a = find(idx[t]), b = find(idx[t + 1]), c = find(idx[t + 2]);
+    const a = find(weldId[idx[t]]), b = find(weldId[idx[t + 1]]), c = find(weldId[idx[t + 2]]);
     if (a !== b) parent[b] = a;
-    const a2 = find(idx[t]), c2 = find(idx[t + 2]);
+    const a2 = find(weldId[idx[t]]), c2 = find(weldId[idx[t + 2]]);
     if (a2 !== c2) parent[c2] = a2;
   }
   const sizes = new Map<number, number>();
   for (let i = 0; i < n; i++) {
-    const r = find(i);
+    const r = find(weldId[i]);
     sizes.set(r, (sizes.get(r) ?? 0) + 1);
   }
   let biggest = -1, biggestSize = 0;
@@ -188,7 +197,7 @@ export function buildCc0BodyGeometry(parsed: ParsedObj, L: Landmarks): THREE.Buf
   const remap = new Int32Array(n).fill(-1);
   const srcUv = base.uvs;
   for (let i = 0; i < n; i++) {
-    if (find(i) !== biggest) continue;
+    if (find(weldId[i]) !== biggest) continue;
     remap[i] = kept.length / 3;
     kept.push(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]);
     keptUv.push(srcUv[i * 2] ?? 0, srcUv[i * 2 + 1] ?? 0);
