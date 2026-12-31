@@ -171,7 +171,7 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
 
   // Hair.
   const hair = buildHair(p, L, head, res.hair);
-  if (hair.cap) {
+  if (hair.cap && !options.cc0Head) {
     const geom = geometryFromField(hair.cap.field, 1);
     if (geom.getAttribute('position').count > 0) {
       addSkinned(geom, hairCapMaterial(hair.color), 'hair-cap', 'Head');
