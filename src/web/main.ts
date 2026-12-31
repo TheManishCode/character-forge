@@ -8,6 +8,7 @@ import { HAIR_STYLE_LABELS } from '../core/hair';
 import { CLIP_LIST, ClipName } from '../core/animations';
 import { BuiltCharacter, Quality, buildCharacter } from '../core/character';
 import { ParsedObj, parseObj } from '../core/cc0Head';
+import { MhWeights, parseMhWeights } from '../core/mhWeights';
 import { downloadBuffer, exportGLB } from '../core/export';
 import { ViewAngle, Viewer } from './viewer';
 import { chips, colourRow, el, section, slider, swatches } from './ui';
@@ -30,8 +31,12 @@ let params: CharacterParams = loadFromHash() ?? { ...DEFAULT_PARAMS, outfit: { .
 let built: BuiltCharacter | null = null;
 // The CC0 head base loads once, then every rebuild uses it.
 let cc0Head: ParsedObj | null = null;
+// MakeHuman's CC0 skin weights, loaded beside the base mesh.
+let mhWeights: MhWeights | null = null;
+
 const cc0Url = (import.meta.env.VITE_CC0_BASE as string | undefined) ?? `${import.meta.env.BASE_URL}base/makehuman-base.obj`;
 const cc0Fallbacks = [cc0Url];
+const weightsUrl = cc0Url.replace(/makehuman-base\.obj$/, 'makehuman-weights.mhw');
 const rawParts = cc0Url.match(/^https:\/\/raw\.githubusercontent\.com\/([^/]+)\/([^/]+)\/([^/]+)\/(.+)$/);
 if (rawParts) cc0Fallbacks.push(`https://cdn.jsdelivr.net/gh/${rawParts[1]}/${rawParts[2]}@${rawParts[3]}/${rawParts[4]}`);
 async function loadCc0Base(): Promise<void> {
@@ -44,6 +49,15 @@ async function loadCc0Base(): Promise<void> {
       if (!text.startsWith('#') && !text.includes(' v ')) { problems.push(`bad body ${url.slice(0, 60)}`); continue; }
       cc0Head = parseObj(text);
       document.body.dataset.cc0 = 'loaded';
+      try {
+        const wr = await fetch(weightsUrl);
+        if (wr.ok) {
+          mhWeights = parseMhWeights(await wr.text());
+          document.body.dataset.weights = 'loaded';
+        }
+      } catch {
+        document.body.dataset.weights = 'failed';
+      }
       rebuild('final');
       return;
     } catch (err) {
@@ -65,7 +79,7 @@ function rebuild(quality: Quality): void {
   buildTimer = window.setTimeout(() => {
     buildTimer = null;
     const t0 = performance.now();
-    const next = buildCharacter(params, { quality, cc0Head });
+    const next = buildCharacter(params, { quality, cc0Head, mhWeights });
     built = next;
     viewer.setCharacter(next, true);
     readout.verts.textContent = `${next.stats.vertices.toLocaleString()} vertices`;
