@@ -58,7 +58,7 @@ function sminAll(a: number, b: number, k = 0.01): number {
 /** The region a garment occupies, as a signed distance (inside is negative). */
 function regionMask(p: CharacterParams, L: Landmarks, spec: GarmentSpec): { sdf: (x: number, y: number, z: number) => number; bounds: { min: Vec3; max: Vec3 } } {
   const H = L.height;
-  const sleeveR = H * 0.062;
+  const sleeveR = H * 0.047;
   const armPoint = (side: -1 | 1, t: number): Vec3 => {
     const s: Vec3 = [side * L.joints.LeftArm[0], L.joints.LeftArm[1], L.joints.LeftArm[2]];
     const e: Vec3 = [side * L.joints.LeftForeArm[0], L.joints.LeftForeArm[1], L.joints.LeftForeArm[2]];
