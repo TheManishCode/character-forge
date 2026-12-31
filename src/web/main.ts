@@ -325,11 +325,9 @@ function metres(v: number): string {
     lastPreset = preset.label.toLowerCase();
     patch(preset.patch);
   }));
-  s.body.append(el('div', { class: 'field-row' }, [el('label', {}, ['Outfit'])]));
-  s.body.append(chips(OUTFIT_PRESETS.map((p) => ({ id: p.id, label: p.label })), 'casual', (id) => {
-    const preset = OUTFIT_PRESETS.find((p) => p.id === id)!;
-    patch({ outfit: { ...preset.outfit } });
-  }));
+  // No Outfit row until garments exist on the MakeHuman body. The procedural
+  // garments are cut around the SDF body, which is no longer the body we render,
+  // so the control would set parameters that build nothing.
   railBody.append(s.el);
 }
 

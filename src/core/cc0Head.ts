@@ -180,9 +180,16 @@ export function eyeApertures(pos: Float32Array | number[], L: Landmarks): EyeApe
   // Measured off the asset's own eye shells, which ship as separate 72-vertex
   // balls in the same file: centres at 0.171 of the head width, 14.5 mm radius.
   const eyeX = width * 0.171;
-  const radius = headH * 0.062 * HEAD_LATERAL;
-  const halfWidth = radius * 0.84;
-  const halfHeight = headH * 0.0235;
+  // Anatomical sizes, not derived from the head: a 24 mm eyeball with an 11.7 mm
+  // iris, behind an opening 23.6 mm wide by 10.4 mm tall. The ball is what the
+  // rest is judged against, so it is fixed and scaled only by head size.
+  const headScaleRel = headH / (1.75 / 7.45);
+  const radius = 0.012 * headScaleRel;
+  // The opening is matched to the ball rather than the ball to the opening: the
+  // seating below solves for the ball's cross-section at the skin, which only
+  // has an answer while the opening is narrower than the ball.
+  const halfWidth = radius * 0.98;
+  const halfHeight = 0.0052 * headScaleRel;
   const squash = 0.72;
   return ([-1, 1] as const).map((side) => {
     const zs: number[] = [];
@@ -301,15 +308,20 @@ export function buildCc0BodyGeometry(parsed: ParsedObj, L: Landmarks): THREE.Buf
     const hh = L.headHeight;
     const crown = L.crownY;
     const shoulder = L.shoulderY;
+    // Head-height fractions above the chin, so the shape is described where it
+    // is seen: crown, brow, temple, cheekbone, jaw. A real head narrows at the
+    // cranium and at the cheekbones and keeps its temporal width, so the temple
+    // knot is the widest of the three; the neck is not narrowed at all.
     const knots: [number, number][] = [
-      [crown, HEAD_LATERAL],             // head breadth: 166.6 / 181
-      [chin, HEAD_LATERAL],              // uniform through the head, so the jaw
-                                         // narrows with the skull and the face
-                                         // does not read pointed
-      [chin - hh * 0.10, 0.96],          // neck held near full width: narrowing
-                                         // it here left the head on a stalk
-      [shoulder, 0.90],
-      [shoulder - 0.12, 1.0],
+      [crown, 0.92],
+      [chin + hh * 0.72, 0.92],
+      [chin + hh * 0.60, 0.99],
+      [chin + hh * 0.48, 0.905],
+      [chin + hh * 0.26, 0.94],
+      [chin, 0.97],
+      [chin - hh * 0.06, 1.0],
+      [shoulder, 0.93],
+      [shoulder - 0.20, 1.0],
     ];
     const factorAt = (y: number): number => {
       if (y >= knots[0][0]) return knots[0][1];
