@@ -1015,7 +1015,7 @@ interface CardStyle {
 
 const CARD_STYLES: Record<string, CardStyle> = {
   buzz: { count: 6500, length: 0.012, lift: 0.002, width: 0.0026 },
-  'short-crop': { count: 11000, length: 0.026, lift: 0.006, width: 0.0032 },
+  'short-crop': { count: 2600, length: 0.032, lift: 0.006, width: 0.0062 },
   'side-part': { count: 11000, length: 0.036, lift: 0.006, width: 0.0032 },
   coils: { count: 8000, length: 0.030, lift: 0.008, width: 0.0040 },
   long: { count: 9000, length: 0.062, lift: 0.006, width: 0.0034 },
@@ -1456,7 +1456,7 @@ export function buildScalpCards(
     if (Math.abs(x) > maxAbsX * 0.94) continue;
     // Raised a little over the whole skull: the cards hang down from their roots,
     // so a hairline set at the anatomical one puts the fringe on the brow.
-    const line = hairlineAt(x, z) + headH * 0.035 + wobble(x, z) * headH * 0.075;
+    const line = hairlineAt(x, z) + headH * 0.035 + wobble(x, z) * headH * 0.13;
     if (y < line) continue;
     if (nrm.getY(i) < -0.35) continue;
     roots.push(i);
@@ -1500,7 +1500,7 @@ export function buildScalpCards(
 
       const frontness = Math.max(0, Math.min(1, (pz - (backZ + (frontZ - backZ) * 0.5)) / Math.max(1e-5, (frontZ - backZ) * 0.5)));
       const sideness = Math.min(1, Math.abs(px) / Math.max(1e-5, maxAbsX));
-      const len = style.length * (0.5 + 0.9 * rnd()) * (1 - 0.72 * frontness) * (1 - 0.25 * sideness);
+      const len = style.length * (0.45 + 1.3 * rnd()) * (1 - 0.8 * frontness) * (1 - 0.25 * sideness);
       const width = style.width * (0.7 + 0.6 * rnd());
       const shade = 0.72 + 0.5 * rnd();
       const r = base.r * shade, g = base.g * shade, b = base.b * shade;
