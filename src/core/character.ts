@@ -16,7 +16,7 @@ import { JOINT_ORDER, JointName, Rig, buildRig, computeSkin } from './skeleton';
 import { ClipName, createClips } from './animations';
 import {
   eyeMaterial, irisMaterial, fabricMaterial, hairCapMaterial, hairCardMaterial,
-  skinMaterial, strandAlphaTexture,
+  skinMaterial, strandAlphaTexture, skinAlbedoTexture, skinRoughnessTexture,
 } from './materials';
 
 export type Quality = 'draft' | 'final';
@@ -126,8 +126,21 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
   const skinMat = skinMaterial(skinHex);
   if (options.cc0Head) {
     // The whole MakeHuman body replaces the SDF body: it already has hands with
-    // fingers, feet and a face with eyelids.
+    // fingers, feet and a face with eyelids. It also carries UVs, so the skin
+    // gets real maps instead of one flat colour.
     const cc0Body = buildCc0BodyGeometry(options.cc0Head, L);
+    const albedo = skinAlbedoTexture(skinHex);
+    const rough = skinRoughnessTexture();
+    if (albedo) {
+      skinMat.map = albedo;
+      skinMat.color.set('#ffffff');
+      skinMat.roughness = 0.62;
+      disposables.push(albedo);
+    }
+    if (rough) {
+      skinMat.roughnessMap = rough;
+      disposables.push(rough);
+    }
     addSkinned(cc0Body, skinMat, 'body-cc0');
     // The body carries its own head, hands and feet, so the procedural ones must
     // not be added on top of it.
