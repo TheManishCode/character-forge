@@ -66,15 +66,28 @@ let shapedOnce = false;
  * current. Same key means same promise.
  */
 const shapedInFlight = new Map<string, Promise<void>>();
+/** The blend the body currently on screen was built from, and when it was built. */
+let shapedFor = '';
 function ensureShaped(p: CharacterParams): Promise<void> {
   const key = JSON.stringify(axesFor(p));
-  if (shapedCache.has(key)) return Promise.resolve();
+  if (shapedCache.has(key)) { shapedFor = key; return Promise.resolve(); }
   let running = shapedInFlight.get(key);
   if (!running) {
-    running = shapedBase(p).finally(() => shapedInFlight.delete(key));
+    // A reshape that never lands must not stop a character from loading: the
+    // figure is drawn either way, and a page that waits forever is worse than a
+    // page that says the reshape timed out.
+    running = Promise.race([
+      shapedBase(p),
+      new Promise<void>((resolve) => {
+        setTimeout(() => {
+          if (!shapedCache.has(key)) document.body.dataset.macrodetails = 'timeout';
+          resolve();
+        }, 9000);
+      }),
+    ]).finally(() => shapedInFlight.delete(key));
     shapedInFlight.set(key, running);
   }
-  return running;
+  return running.then(() => { if (shapedCache.has(key)) shapedFor = key; });
 }
 // The CC0 head base loads once, then every rebuild uses it.
 let cc0Head: ParsedObj | null = null;
@@ -281,6 +294,10 @@ async function loadCc0Base(): Promise<void> {
   // Falls back to the procedural head; the demo still works.
   document.body.dataset.cc0 = `failed: ${problems.join(' | ')}`;
 }
+// Errors the page swallowed, so a stuck async step can name itself.
+const pageErrors: string[] = [];
+window.addEventListener('error', (e) => pageErrors.push(`error: ${String(e.message).slice(0, 160)}`));
+window.addEventListener('unhandledrejection', (e) => pageErrors.push(`rejection: ${String((e as PromiseRejectionEvent).reason).slice(0, 160)}`));
 void loadCc0Base();
 
 /** Which MakeHuman targets this character is made of. */
@@ -760,6 +777,8 @@ else document.body.dataset.building = 'true';
       headWidth: band(L.chinY + headHeight * 0.6, 0.008),
       // What the macrodetails blend says it did for this character.
       macrodetails: document.body.dataset.macrodetails ?? null,
+      shapedFor: shapedFor || null,
+      errors: pageErrors.slice(-4),
       params: { height: params.height, sex: params.sex, build: params.build, ancestry: params.ancestry },
     };
   },
