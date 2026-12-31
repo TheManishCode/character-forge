@@ -8,7 +8,7 @@ import { SDFField, Vec3, polygonize } from './sdf';
 import { CharacterParams, normaliseParams, skinToneHex } from './params';
 import { Landmarks, bodyBlobs, bodyBounds, computeLandmarks } from './anatomy';
 import { HeadGeometry, buildHead } from './head';
-import { ParsedObj, buildCc0HairCards, buildCc0Head, buildCc0HairShell } from './cc0Head';
+import { ParsedObj, buildCc0BodyGeometry, buildCc0HairCards, buildCc0Head, buildCc0HairShell } from './cc0Head';
 import { buildFoot, buildHand, handJoints } from './limbs';
 import { garmentField, garmentSpecs } from './garments';
 import { buildHair } from './hair';
@@ -123,9 +123,16 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
   const bounds = bodyBounds(p, L);
   const bodyField = new SDFField(bounds.min, bounds.max, res.body);
   for (const blob of bodyBlobs(p, L)) bodyField.add(blob);
-  const bodyGeom = geometryFromField(bodyField, 2);
   const skinMat = skinMaterial(skinHex);
-  addSkinned(bodyGeom, skinMat, 'body');
+  if (options.cc0Head) {
+    // The whole MakeHuman body replaces the SDF body: it already has hands with
+    // fingers, feet and a face with eyelids.
+    const cc0Body = buildCc0BodyGeometry(options.cc0Head, L);
+    addSkinned(cc0Body, skinMat, 'body-cc0');
+  } else {
+    const bodyGeom = geometryFromField(bodyField, 2);
+    addSkinned(bodyGeom, skinMat, 'body');
+  }
 
   // Head.
   const headField = new SDFField(head.bounds.min, head.bounds.max, res.head);
@@ -133,7 +140,8 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
   if (options.cc0Head) {
     const built = buildCc0Head(options.cc0Head, L);
     cc0Ref = built;
-    addSkinned(built.geometry, skinMaterial(skinHex, false), 'head-cc0');
+    // With the full MakeHuman body the head is part of the body mesh, so the cut
+    // head is kept only for its eye anchors and hairline.
     cc0Eyes = built.eyes;
   } else {
     const headGeom = geometryFromField(headField, 1);
