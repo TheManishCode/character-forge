@@ -313,6 +313,8 @@ rebuild('final');
   build(quality: Quality = 'final') { rebuild(quality); return built?.stats; },
   view(angle: ViewAngle) { viewer.setView(angle); },
   clip(name: ClipName) { viewer.playClip(name); },
+  lens(mm: number) { viewer.setLens(mm); },
+  greybox(on: boolean) { viewer.setGreybox(on); },
   stats() { return built?.stats; },
   THREE,
 };
