@@ -6,7 +6,7 @@
 
 import * as THREE from 'three';
 
-export function skinMaterial(hex: string, vertexColors = false, scatter = false): THREE.MeshPhysicalMaterial {
+export function skinMaterial(hex: string, vertexColors = false, scatter = false, sssMap: THREE.Texture | null = null): THREE.MeshPhysicalMaterial {
   const colour = new THREE.Color(hex);
   const mat = new THREE.MeshPhysicalMaterial({
     color: colour,
@@ -27,11 +27,25 @@ export function skinMaterial(hex: string, vertexColors = false, scatter = false)
     // where light would otherwise be lost. It is an approximation and the README
     // says so.
     mat.onBeforeCompile = (shader) => {
+      // The CC0 sss map says how much light leaves each patch of skin: thin
+      // areas such as ears and the nose wings carry the term, dense areas do not.
+      shader.uniforms.sssMap = { value: sssMap };
+      shader.uniforms.hasSssMap = { value: sssMap ? 1 : 0 };
       shader.fragmentShader = shader.fragmentShader.replace(
         '#include <opaque_fragment>',
-        `float scatterRim = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 2.4);
-         outgoingLight += vec3(0.62, 0.20, 0.14) * scatterRim * 0.13;
+        `float sssAmount = 1.0;
+         #ifdef USE_UV
+           if (hasSssMap > 0.5) sssAmount = texture2D(sssMap, vUv).r;
+         #endif
+         float scatterRim = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 2.2);
+         float scatterFlat = clamp(0.35 - normal.y * 0.0, 0.0, 1.0);
+         outgoingLight += vec3(0.55, 0.16, 0.10) * scatterRim * sssAmount * 0.16;
+         outgoingLight += vec3(0.30, 0.06, 0.04) * sssAmount * scatterFlat * 0.05;
          #include <opaque_fragment>`,
+      );
+      shader.fragmentShader = shader.fragmentShader.replace(
+        'void main() {',
+        'uniform sampler2D sssMap;\nuniform float hasSssMap;\nvoid main() {',
       );
     };
     mat.customProgramCacheKey = () => 'skin-scatter';
@@ -196,9 +210,11 @@ export function skinAlbedoTexture(hex: string): THREE.Texture | null {
   canvas.height = size;
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
-  const base = new THREE.Color(hex);
-  const flush = base.clone().lerp(new THREE.Color('#b4614c'), 0.5);
-  const cool = base.clone().lerp(new THREE.Color('#8d7f76'), 0.35);
+  // Skin is not orange. Pull the base toward a neutral, slightly desaturated
+  // tone and keep the warmth in the flush, where real blood sits.
+  const base = new THREE.Color(hex).lerp(new THREE.Color('#b9a89b'), 0.34);
+  const flush = base.clone().lerp(new THREE.Color('#a8635a'), 0.35);
+  const cool = base.clone().lerp(new THREE.Color('#8d8480'), 0.30);
   const coarse = valueNoise(7);
   const mid = valueNoise(31);
   const fine = valueNoise(97);
@@ -340,7 +356,7 @@ export function skinBumpTexture(): THREE.Texture | null {
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
       const u = x / size, v = y / size;
-      const fine = pore(u * 900, v * 900);
+      const fine = pore(u * 1400, v * 1400);
       const wave = patch(u * 40, v * 40);
       const value = 0.5 + (fine - 0.5) * 0.14 + (wave - 0.5) * 0.06;
       const i = (y * size + x) * 4;

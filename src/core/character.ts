@@ -49,6 +49,8 @@ export interface BuildOptions {
   /** A CC0 hair proxy modelled for the same skull, in the base mesh's space. */
   cc0Hair?: { parsed: ParsedObj; texture: THREE.Texture | null; fit: ProxyFit | null } | null;
   cc0EyeTexture?: THREE.Texture | null;
+  /** The CC0 subsurface map, sampled in the skin's backlight term. */
+  cc0SssMap?: THREE.Texture | null;
   /** Off until the shell's triangle edge is replaced by a groomed hairline. */
   scalpShell?: boolean;
   /** MakeHuman's own CC0 skin weights, used for the body mesh when present. */
@@ -140,7 +142,7 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
   const bounds = bodyBounds(p, L);
   const bodyField = new SDFField(bounds.min, bounds.max, res.body);
   for (const blob of bodyBlobs(p, L)) bodyField.add(blob);
-  const skinMat = skinMaterial(skinHex, false, !!options.cc0Head);
+  const skinMat = skinMaterial(skinHex, false, !!options.cc0Head, options.cc0SssMap ?? null);
   if (options.cc0Head) {
     // The whole MakeHuman body replaces the SDF body: it already has hands with
     // fingers, feet and a face with eyelids. It also carries UVs, so the skin
@@ -162,7 +164,7 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
     const bump = skinBumpTexture();
     if (bump) {
       skinMat.bumpMap = bump;
-      skinMat.bumpScale = 0.008;
+      skinMat.bumpScale = 0.0035;
       disposables.push(bump);
     }
     addSkinned(cc0Body, skinMat, 'body-cc0');

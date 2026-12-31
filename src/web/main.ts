@@ -48,6 +48,8 @@ let cc0Eyes: ParsedObj | null = null;
 let cc0EyeTexture: THREE.Texture | null = null;
 // A hair proxy from the CC0 system kit, modelled for this skull.
 let cc0Hair: { parsed: ParsedObj; texture: THREE.Texture | null; fit: ProxyFit | null } | null = null;
+// The CC0 subsurface map that drives the skin's backlight term.
+let cc0SssMap: THREE.Texture | null = null;
 
 const cc0Url = (import.meta.env.VITE_CC0_BASE as string | undefined) ?? `${import.meta.env.BASE_URL}base/makehuman-base.obj`;
 const cc0Fallbacks = [cc0Url];
@@ -69,6 +71,16 @@ async function loadCc0Base(): Promise<void> {
       if (!text.startsWith('#') && !text.includes(' v ')) { problems.push(`bad body ${url.slice(0, 60)}`); continue; }
       cc0Head = parseObj(text);
       document.body.dataset.cc0 = 'loaded';
+      try {
+        const sssUrl = cc0Url.replace(/makehuman-base\.obj$/, 'textures/sss.png');
+        cc0SssMap = await new THREE.TextureLoader().loadAsync(sssUrl);
+        cc0SssMap.colorSpace = THREE.NoColorSpace;
+        cc0SssMap.wrapS = THREE.RepeatWrapping;
+        cc0SssMap.wrapT = THREE.RepeatWrapping;
+        document.body.dataset.sss = 'loaded';
+      } catch {
+        document.body.dataset.sss = 'failed';
+      }
       const eyeUrl = cc0Url.replace(/makehuman-base\.obj$/, 'makehuman-eyes-lowpoly.obj');
       try {
         const er = await fetch(eyeUrl);
@@ -211,7 +223,7 @@ function rebuild(quality: Quality): void {
   buildTimer = window.setTimeout(() => {
     buildTimer = null;
     const t0 = performance.now();
-    const next = buildCharacter(params, { quality, cc0Head, mhWeights, cc0Eyes, cc0EyeTexture, cc0Hair });
+    const next = buildCharacter(params, { quality, cc0Head, mhWeights, cc0Eyes, cc0EyeTexture, cc0Hair, cc0SssMap });
     built = next;
     viewer.setCharacter(next, true);
     readout.verts.textContent = `${next.stats.vertices.toLocaleString()} vertices`;
