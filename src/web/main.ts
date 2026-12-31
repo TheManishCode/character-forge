@@ -114,12 +114,15 @@ function axesFor(p: CharacterParams): MacrodetailAxes {
  * The base mesh with this character's macrodetails applied. Every shape in the
  * viewer is a MakeHuman target blend; nothing here invents a number.
  */
-async function shapedBase(p: CharacterParams): Promise<ParsedObj | null> {
-  if (!cc0Head) return null;
+async function shapedBase(p: CharacterParams): Promise<void> {
+  if (!cc0Head) return;
   const axes = axesFor(p);
   const key = JSON.stringify(axes);
   const cached = shapedCache.get(key);
-  if (cached) return cached;
+  if (cached) {
+    if (cc0Head !== cached) { cc0Head = cached; rebuild('final'); }
+    return;
+  }
   const wants = [...raceSexAgeWeights(axes), ...muscleWeightWeights(axes)];
   const loaded: { delta: TargetDelta; weight: number }[] = [];
   for (const want of wants) {
@@ -134,11 +137,15 @@ async function shapedBase(p: CharacterParams): Promise<ParsedObj | null> {
     }
     loaded.push({ delta, weight: want.weight });
   }
-  if (loaded.length === 0) return cc0Head;
+  if (loaded.length === 0) {
+    document.body.dataset.macrodetails = 'no targets loaded';
+    return;
+  }
   const shaped: ParsedObj = { ...cc0Head, positions: applyMacrodetails(cc0Head.positions, loaded) };
   shapedCache.set(key, shaped);
   document.body.dataset.macrodetails = wants.map((w) => `${w.name}:${w.weight.toFixed(2)}`).join(',');
-  return shaped;
+  cc0Head = shaped;
+  rebuild('final');
 }
 let buildTimer: number | null = null;
 let pendingQuality: Quality = 'final';
@@ -151,8 +158,7 @@ function rebuild(quality: Quality): void {
   buildTimer = window.setTimeout(() => {
     buildTimer = null;
     const t0 = performance.now();
-    void shapedBase(params).then((base) => {
-    const next = buildCharacter(params, { quality, cc0Head: base ?? cc0Head, mhWeights, cc0Eyes, cc0EyeTexture });
+    const next = buildCharacter(params, { quality, cc0Head, mhWeights, cc0Eyes, cc0EyeTexture });
     built = next;
     viewer.setCharacter(next, true);
     readout.verts.textContent = `${next.stats.vertices.toLocaleString()} vertices`;
@@ -161,8 +167,10 @@ function rebuild(quality: Quality): void {
     document.body.dataset.building = 'false';
     if (!viewer.activeClip()) viewer.playClip('idle');
     saveToHash();
-    });
   }, delay);
+  // Keep the base in step with the shape parameters; the shaped base is cached
+  // per blend, so this is a no-op until the parameters actually change.
+  void shapedBase(params);
   document.body.dataset.building = 'true';
 }
 
