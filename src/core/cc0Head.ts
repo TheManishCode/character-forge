@@ -370,9 +370,9 @@ export function buildCc0BodyGeometry(parsed: ParsedObj, L: Landmarks): THREE.Buf
     // cranium and at the cheekbones and keeps its temporal width, so the temple
     // knot is the widest of the three; the neck is not narrowed at all.
     const knots: [number, number][] = [
-      [crown, 1.015],
-      [chin + hh * 0.72, 0.998],
-      [chin + hh * 0.60, 1.072],
+      [crown, 1.14],
+      [chin + hh * 0.72, 1.07],
+      [chin + hh * 0.60, 1.0],
       [chin + hh * 0.48, 0.82],
       [chin + hh * 0.26, 0.92],
       [chin, 0.95],
