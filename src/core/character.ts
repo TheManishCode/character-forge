@@ -201,6 +201,59 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
     addSkinned(bodyGeom, skinMat, 'body');
   }
 
+
+  /**
+   * Push a garment out of the body it is worn on.
+   *
+   * The .mhclo fits against the base mesh, but the body is rendered from the
+   * same base at a finer tessellation, and that surface sits outside the coarse
+   * one in the hollows: chest, crotch, under the arm. A fixed offset along the
+   * garment normal cannot know that, so any vertex whose nearest body vertex is
+   * closer than minGap is moved out along its own normal until it clears. This
+   * is fitting against the surface that is actually drawn, which is what the
+   * patches of skin through the cloth have always been.
+   */
+  const pushOutsideBody = (g: THREE.BufferGeometry, body: THREE.BufferGeometry, minGap: number): void => {
+    const gp = g.getAttribute('position') as THREE.BufferAttribute;
+    const gn = g.getAttribute('normal') as THREE.BufferAttribute;
+    const bp = body.getAttribute('position') as THREE.BufferAttribute;
+    const cell = 0.02;
+    const grid = new Map<string, number[]>();
+    const key = (x: number, y: number, z: number) => `${Math.floor(x / cell)},${Math.floor(y / cell)},${Math.floor(z / cell)}`;
+    for (let i = 0; i < bp.count; i++) {
+      const k = key(bp.getX(i), bp.getY(i), bp.getZ(i));
+      const bucket = grid.get(k);
+      if (bucket) bucket.push(i); else grid.set(k, [i]);
+    }
+    for (let v = 0; v < gp.count; v++) {
+      const x = gp.getX(v), y = gp.getY(v), z = gp.getZ(v);
+      let nearest = -1;
+      let bestD = Infinity;
+      for (let dx = -1; dx <= 1; dx++) {
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dz = -1; dz <= 1; dz++) {
+            const bucket = grid.get(key(x + dx * cell, y + dy * cell, z + dz * cell));
+            if (!bucket) continue;
+            for (const i of bucket) {
+              const ddx = bp.getX(i) - x, ddy = bp.getY(i) - y, ddz = bp.getZ(i) - z;
+              const d = ddx * ddx + ddy * ddy + ddz * ddz;
+              if (d < bestD) { bestD = d; nearest = i; }
+            }
+          }
+        }
+      }
+      if (nearest < 0) continue;
+      const ddx = x - bp.getX(nearest), ddy = y - bp.getY(nearest), ddz = z - bp.getZ(nearest);
+      const dist = Math.sqrt(bestD);
+      const side = ddx * gn.getX(v) + ddy * gn.getY(v) + ddz * gn.getZ(v);
+      if (side < 0) continue; // inside out relative to the body: leave it to the fit
+      if (dist >= minGap) continue;
+      const push = minGap - dist;
+      gp.setXYZ(v, x + gn.getX(v) * push, y + gn.getY(v) * push, z + gn.getZ(v) * push);
+    }
+    gp.needsUpdate = true;
+  };
+
   // Head.
   const headField = new SDFField(head.bounds.min, head.bounds.max, res.head);
   for (const blob of head.blobs) headField.add(blob);
@@ -274,6 +327,7 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
       }
       gp.needsUpdate = true;
     }
+    if (cc0BodyGeom) pushOutsideBody(g, cc0BodyGeom, 0.006);
     if (fit) {
       const src = new Int32Array(parsed.vertexCount);
       const srcProxy = parsed.sourceVertex;
@@ -325,6 +379,7 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
       }
       gp.needsUpdate = true;
     }
+    if (cc0BodyGeom) pushOutsideBody(g, cc0BodyGeom, 0.006);
     if (fit) {
       const src = new Int32Array(parsed.vertexCount);
       const srcProxy = parsed.sourceVertex;
