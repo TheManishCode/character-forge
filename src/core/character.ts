@@ -164,6 +164,8 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
   // Body.
   let pushMoved = 0;
   let pushMax = 0;
+  let shirtGeometry: THREE.BufferGeometry | null = null;
+  let pantsGeometry: THREE.BufferGeometry | null = null;
   let cc0BodyGeom: THREE.BufferGeometry | null = null;
   const bounds = bodyBounds(p, L);
   const bodyField = new SDFField(bounds.min, bounds.max, res.body);
@@ -536,8 +538,20 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
       metalness: 0,
       side: THREE.DoubleSide,
     });
+    shirtGeometry = g;
     addSkinned(g, mat, 'garment-shirt');
     disposables.push(mat);
+  }
+
+  // Layering. The shirt and the trousers overlap between the shirt hem and the
+  // trouser waistband, and both were cleared only against the body, so the two
+  // cloths intersect each other and the waistband shows through the shirt as a
+  // torn band. The shirt is worn over the trousers, so it is cleared against
+  // them as well.
+  if (shirtGeometry && pantsGeometry) {
+    const layered = pushOutsideBody(shirtGeometry, pantsGeometry, 0.006);
+    pushMoved += layered.moved;
+    pushMax = Math.max(pushMax, layered.max);
   }
 
   // Trousers, from the same kit and through the same fit path as the shirt:
@@ -591,6 +605,7 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
       metalness: 0,
       side: THREE.DoubleSide,
     });
+    pantsGeometry = g;
     addSkinned(g, mat, 'garment-pants');
     disposables.push(mat);
   }
