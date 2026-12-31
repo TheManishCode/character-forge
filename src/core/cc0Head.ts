@@ -385,6 +385,7 @@ export function baseLayerGeometry(body: THREE.BufferGeometry, L: Landmarks, thic
   const normals: number[] = Array.from(outNrm.array as Float32Array);
   const uvs: number[] = outUv ? Array.from(outUv.array as Float32Array) : [];
   const rim = new Map<number, number>();
+  const rimSource: number[] = [];
   const rimOf = (i: number): number => {
     const seen = rim.get(i);
     if (seen !== undefined) return seen;
@@ -396,14 +397,13 @@ export function baseLayerGeometry(body: THREE.BufferGeometry, L: Landmarks, thic
     );
     normals.push(outNrm.getX(i), outNrm.getY(i), outNrm.getZ(i));
     if (outUv) uvs.push(outUv.getX(i), outUv.getY(i));
+    rimSource.push(source[i]);
     rim.set(i, k);
     return k;
   };
   const tris: number[] = Array.from(geometry.getIndex()!.array as ArrayLike<number>);
-  const rimSource: number[] = [];
   for (const [i, j] of boundary) {
     const ri = rimOf(i), rj = rimOf(j);
-    rimSource.push(source[i], source[j]);
     tris.push(i, ri, rj, i, rj, j);
   }
 
