@@ -93,7 +93,7 @@ export function buildCc0Head(parsed: ParsedObj, L: Landmarks): Cc0Head {
   // Cut at the base's own neck rather than our landmark: the two proportions
   // differ, and cutting on ours leaves only a sliver of chin. The neck overlap
   // in the body mesh hides the open edge.
-  const cut = L.height * 0.855;
+  const cut = L.height * 0.868;
   const keep = new Uint8Array(base.vertexCount);
   for (let i = 0; i < base.vertexCount; i++) keep[i] = p[i * 3 + 1] >= cut ? 1 : 0;
 
@@ -289,7 +289,7 @@ export function buildCc0HairShell(
   const hairlineAt = (x: number, z: number): number => {
     const t = Math.max(0, Math.min(1, (z - backZ) / Math.max(1e-5, frontZ - backZ)));
     const lateral = Math.min(1, Math.abs(x) / Math.max(1e-5, maxAbsX));
-    return minY + h * (0.30 + 0.44 * Math.pow(t, 1.7) + 0.07 * lateral * t * t);
+    return minY + h * (0.33 + 0.40 * Math.pow(t, 1.7) + 0.07 * lateral * t * t);
   };
 
   // Offset along the normal, tapered to a hair's width at the hairline, so the
