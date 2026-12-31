@@ -79,6 +79,7 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
   const boneIndexOf = (name: JointName) => JOINT_ORDER.indexOf(name);
   const skeleton = new THREE.Skeleton(bones);
   const disposables: (THREE.BufferGeometry | THREE.Material | THREE.Texture)[] = [];
+  let cc0Eyes: { centre: Vec3; radius: number; side: -1 | 1 }[] | null = null;
   const meshes: THREE.Mesh[] = [];
 
   const skinHex = skinToneHex(p.skinTone);
@@ -129,8 +130,9 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
   const headField = new SDFField(head.bounds.min, head.bounds.max, res.head);
   for (const blob of head.blobs) headField.add(blob);
   if (options.cc0Head) {
-    const { geometry } = buildCc0Head(options.cc0Head, L);
-    addSkinned(geometry, skinMaterial(skinHex, false), 'head-cc0');
+    const cc0 = buildCc0Head(options.cc0Head, L);
+    addSkinned(cc0.geometry, skinMaterial(skinHex, false), 'head-cc0');
+    cc0Eyes = cc0.eyes;
   } else {
     const headGeom = geometryFromField(headField, 1);
     const headMat = skinMaterial(skinHex, true);
@@ -197,12 +199,12 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
   if (options.cc0Head) {
     const eyeMat = eyeMaterial(irisFor(p));
     disposables.push(eyeMat);
-    for (const eye of head.eyes) {
-      const bone = rig.bones[eye.side > 0 ? 'RightEye' : 'LeftEye'] ?? rig.bones.Head;
-      const geom = new THREE.SphereGeometry(eye.radius * 0.88, 28, 20);
+    for (const eye of cc0Eyes ?? head.eyes) {
+      const bone = rig.bones.Head;
+      const geom = new THREE.SphereGeometry(eye.radius, 28, 20);
       const mesh = new THREE.Mesh(geom, eyeMat);
       const world = bone.getWorldPosition(new THREE.Vector3());
-      mesh.position.set(eye.centre[0] - world.x, eye.centre[1] - world.y, eye.centre[2] + 0.002 - world.z);
+      mesh.position.set(eye.centre[0] - world.x, eye.centre[1] - world.y, eye.centre[2] - world.z);
       mesh.name = eye.side > 0 ? 'eye-left' : 'eye-right';
       mesh.scale.set(1, 1, 0.92);
       bone.add(mesh);
