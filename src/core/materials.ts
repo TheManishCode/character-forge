@@ -239,3 +239,67 @@ export function skinRoughnessTexture(): THREE.Texture | null {
   tex.wrapT = THREE.RepeatWrapping;
   return tex;
 }
+
+/**
+ * An iris drawn as a radial map: pupil, fibre streaks, a darker limbus at the
+ * rim. Painted rather than scanned, and the README says so. What it buys is a
+ * round iris with depth under the cornea instead of a flat brown disc.
+ */
+export function irisTexture(hex: string): THREE.Texture | null {
+  if (typeof document === 'undefined') return null;
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  const c = size / 2;
+  const base = new THREE.Color(hex);
+  const dark = base.clone().multiplyScalar(0.35);
+  const light = base.clone().lerp(new THREE.Color('#ffffff'), 0.35);
+  const g = ctx.createRadialGradient(c, c, 0, c, c, c);
+  g.addColorStop(0, '#000000');
+  g.addColorStop(0.24, '#050505');
+  g.addColorStop(0.28, `#${base.getHexString()}`);
+  g.addColorStop(0.62, `#${light.getHexString()}`);
+  g.addColorStop(0.86, `#${base.getHexString()}`);
+  g.addColorStop(0.97, `#${dark.getHexString()}`);
+  g.addColorStop(1, '#0a0806');
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(c, c, c, 0, Math.PI * 2);
+  ctx.fill();
+  // Fibres: thin radial streaks, brighter toward the middle of the iris.
+  let seed = 12345;
+  const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+  for (let i = 0; i < 420; i++) {
+    const a = rnd() * Math.PI * 2;
+    const r0 = c * (0.3 + rnd() * 0.1);
+    const r1 = c * (0.75 + rnd() * 0.2);
+    ctx.strokeStyle = `rgba(${Math.round(light.r * 255)},${Math.round(light.g * 255)},${Math.round(light.b * 255)},${0.05 + rnd() * 0.14})`;
+    ctx.lineWidth = 0.6 + rnd() * 1.6;
+    ctx.beginPath();
+    ctx.moveTo(c + Math.cos(a) * r0, c + Math.sin(a) * r0);
+    ctx.lineTo(c + Math.cos(a + (rnd() - 0.5) * 0.06) * r1, c + Math.sin(a + (rnd() - 0.5) * 0.06) * r1);
+    ctx.stroke();
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/** The cornea: a clear shell over the iris. What sells it is the specular dot. */
+export function corneaMaterial(): THREE.MeshPhysicalMaterial {
+  return new THREE.MeshPhysicalMaterial({
+    color: 0xffffff,
+    transparent: true,
+    opacity: 0.18,
+    roughness: 0.02,
+    metalness: 0,
+    clearcoat: 1,
+    clearcoatRoughness: 0.02,
+    ior: 1.376,
+    specularIntensity: 1,
+    depthWrite: false,
+  });
+}
