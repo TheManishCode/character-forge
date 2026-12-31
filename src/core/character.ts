@@ -124,7 +124,7 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
   const bounds = bodyBounds(p, L);
   const bodyField = new SDFField(bounds.min, bounds.max, res.body);
   for (const blob of bodyBlobs(p, L)) bodyField.add(blob);
-  const skinMat = skinMaterial(skinHex);
+  const skinMat = skinMaterial(skinHex, false, !!options.cc0Head);
   if (options.cc0Head) {
     // The whole MakeHuman body replaces the SDF body: it already has hands with
     // fingers, feet and a face with eyelids. It also carries UVs, so the skin
@@ -145,7 +145,7 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
     const bump = skinBumpTexture();
     if (bump) {
       skinMat.bumpMap = bump;
-      skinMat.bumpScale = 0.55;
+      skinMat.bumpScale = 0.06;
       disposables.push(bump);
     }
     addSkinned(cc0Body, skinMat, 'body-cc0');
@@ -279,6 +279,27 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
       cornea.name = eye.side > 0 ? 'cornea-left' : 'cornea-right';
       mesh.add(cornea);
       disposables.push(corneaGeom);
+      // Brow and lashes. A bare lid over a bare socket is the single biggest
+      // reason a head reads as a mannequin, so these go on before any more
+      // texture work.
+      const hairTone = new THREE.Color(p.hairColor).multiplyScalar(0.55);
+      const browMat = new THREE.MeshStandardMaterial({ color: hairTone, roughness: 0.72, metalness: 0 });
+      const browGeom = new THREE.TorusGeometry(eye.radius * 1.2, eye.radius * 0.15, 8, 28, Math.PI * 0.92);
+      const brow = new THREE.Mesh(browGeom, browMat);
+      brow.name = eye.side > 0 ? 'brow-left' : 'brow-right';
+      brow.position.set(0, eye.radius * 1.28, eye.radius * 0.55);
+      brow.scale.set(1, 0.62, 1);
+      brow.rotation.z = Math.PI * 0.04;
+      mesh.add(brow);
+      disposables.push(browGeom, browMat);
+      const lashMat = new THREE.MeshStandardMaterial({ color: hairTone.clone().multiplyScalar(0.5), roughness: 0.55, metalness: 0 });
+      const lashGeom = new THREE.TorusGeometry(eye.radius * 0.98, eye.radius * 0.05, 6, 26, Math.PI * 0.86);
+      const lash = new THREE.Mesh(lashGeom, lashMat);
+      lash.name = eye.side > 0 ? 'lashes-left' : 'lashes-right';
+      lash.position.set(0, eye.radius * 0.12, eye.radius * 0.62);
+      lash.scale.set(1, 0.92, 1);
+      mesh.add(lash);
+      disposables.push(lashGeom, lashMat);
       bone.add(mesh);
       meshes.push(mesh);
       disposables.push(geom);
