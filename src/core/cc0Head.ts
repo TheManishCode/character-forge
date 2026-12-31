@@ -127,6 +127,37 @@ export function buildCc0Head(parsed: ParsedObj, L: Landmarks): { geometry: THREE
     verts[i + 2] = (verts[i + 2] - centreZ) * scale + targetZ;
   }
 
+  // Keep only the largest connected surface: the base ships small detached
+  // pieces (eye and lash shells) that read as blocks stuck to the cheeks.
+  const parent = new Int32Array(verts.length / 3).map((_, i) => i);
+  const find = (i: number): number => {
+    while (parent[i] !== i) { parent[i] = parent[parent[i]]; i = parent[i]; }
+    return i;
+  };
+  const union = (a: number, b: number) => {
+    const ra = find(a), rb = find(b);
+    if (ra !== rb) parent[rb] = ra;
+  };
+  for (let t = 0; t < tris.length; t += 3) {
+    union(tris[t], tris[t + 1]);
+    union(tris[t + 1], tris[t + 2]);
+  }
+  const counts = new Map<number, number>();
+  for (let i = 0; i < verts.length / 3; i++) {
+    const r = find(i);
+    counts.set(r, (counts.get(r) ?? 0) + 1);
+  }
+  let biggest = -1, biggestCount = 0;
+  for (const [root, count] of counts) {
+    if (count > biggestCount) { biggest = root; biggestCount = count; }
+  }
+  const keptTris: number[] = [];
+  for (let t = 0; t < tris.length; t += 3) {
+    if (find(tris[t]) === biggest) keptTris.push(tris[t], tris[t + 1], tris[t + 2]);
+  }
+  tris.length = 0;
+  tris.push(...keptTris);
+
   let geometry: THREE.BufferGeometry = new THREE.BufferGeometry();
   const positions = new Float32Array(verts);
   geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
