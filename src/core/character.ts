@@ -54,6 +54,12 @@ export interface BuildOptions {
   /** Diagnostic: mount the garments without skinning, to tell a weight fault
    *  from a fit fault. Used by the screenshot hook, never by the UI. */
   noGarmentSkin?: boolean;
+  /** Diagnostic: skip garment subdivision, to tell a border fault from a
+   *  subdivision fault. */
+  noGarmentSubdiv?: boolean;
+  /** Diagnostic: leave garment boundary vertices where the fit put them, so an
+   *  open hem is not moved along its own normal. */
+  pushSkipBoundary?: boolean;
   /** Legs from the same CC0 kit, mounted through the same .mhclo fit path. */
   cc0Pants?: { parsed: ParsedObj; texture: THREE.Texture | null; fit: ProxyFit | null } | null;
   cc0EyeTexture?: THREE.Texture | null;
@@ -361,9 +367,34 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
       const nz = abx * acy - aby * acx;
       return { d2: ex * ex + ey * ey + ez * ez, nx, ny, nz };
     };
+    // Boundary vertices carry the garment's outline. Pushing them along their
+    // normals moves the silhouette itself, which turns a straight hem into a
+    // zigzag, so they can be held back while the interior is cleared.
+    let boundary: Uint8Array | null = null;
+    if (options.pushSkipBoundary && bidx) {
+      boundary = new Uint8Array(gp.count);
+      const edges = new Map<string, number>();
+      const gi = g.getIndex();
+      if (gi) {
+        for (let t = 0; t < gi.count; t += 3) {
+          const a = gi.getX(t), b = gi.getX(t + 1), c = gi.getX(t + 2);
+          for (const [p1, p2] of [[a, b], [b, c], [c, a]] as const) {
+            const k = p1 < p2 ? `${p1}_${p2}` : `${p2}_${p1}`;
+            edges.set(k, (edges.get(k) ?? 0) + 1);
+          }
+        }
+        for (const [k, n] of edges) {
+          if (n !== 1) continue;
+          const [p1, p2] = k.split('_').map(Number);
+          boundary[p1] = 1;
+          boundary[p2] = 1;
+        }
+      }
+    }
     let moved = 0;
     let max = 0;
     for (let v = 0; v < gp.count; v++) {
+      if (boundary && boundary[v]) continue;
       const px = gp.getX(v), py = gp.getY(v), pz = gp.getZ(v);
       let bestD2 = Infinity;
       let bnx = 0, bny = 0, bnz = 0;
@@ -458,7 +489,9 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
     g.setAttribute('uv', new THREE.BufferAttribute(norm.uvs, 2));
     g.setIndex(new THREE.BufferAttribute(norm.indices, 1));
     g.computeVertexNormals();
-    const sub = subdivideGarment(g);
+    const sub = options.noGarmentSubdiv
+      ? { geometry: g, parentOf: Int32Array.from({ length: g.getAttribute('position').count }, (_, i) => i) }
+      : subdivideGarment(g);
     g = sub.geometry;
     g.computeVertexNormals();
     // Lift the cloth off the skin. The .mhclo fits against the base mesh's own
@@ -520,7 +553,9 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
     g.setAttribute('uv', new THREE.BufferAttribute(norm.uvs, 2));
     g.setIndex(new THREE.BufferAttribute(norm.indices, 1));
     g.computeVertexNormals();
-    const sub = subdivideGarment(g);
+    const sub = options.noGarmentSubdiv
+      ? { geometry: g, parentOf: Int32Array.from({ length: g.getAttribute('position').count }, (_, i) => i) }
+      : subdivideGarment(g);
     g = sub.geometry;
     g.computeVertexNormals();
     {

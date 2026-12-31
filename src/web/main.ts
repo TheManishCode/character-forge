@@ -69,6 +69,8 @@ let cc0Garment: { parsed: ParsedObj; texture: THREE.Texture | null; fit: ProxyFi
 let cc0Pants: { parsed: ParsedObj; texture: THREE.Texture | null; fit: ProxyFit | null } | null = null;
 /** Diagnostic switch: false mounts garments unskinned. */
 let garmentSkin_ = true;
+let garmentSubdiv = true;
+let pushSkipBoundary = false;
 // The CC0 subsurface map that drives the skin's backlight term.
 let cc0SssMap: THREE.Texture | null = null;
 type SkinOverlays = {
@@ -338,7 +340,7 @@ function rebuild(quality: Quality): void {
   buildTimer = window.setTimeout(() => {
     buildTimer = null;
     const t0 = performance.now();
-    const next = buildCharacter(params, { quality, cc0Head, mhWeights, cc0EyeTexture, cc0Hair, cc0Garment, cc0Pants, cc0SssMap, cc0Overlays, noGarmentSkin: !garmentSkin_ });
+    const next = buildCharacter(params, { quality, cc0Head, mhWeights, cc0EyeTexture, cc0Hair, cc0Garment, cc0Pants, cc0SssMap, cc0Overlays, noGarmentSkin: !garmentSkin_, noGarmentSubdiv: !garmentSubdiv, pushSkipBoundary });
     built = next;
     buildCount += 1;
     lastQuality = quality;
@@ -626,6 +628,13 @@ else document.body.dataset.building = 'true';
       clip: viewer.activeClip() ?? null,
       camera: viewer.cameraState(),
     };
+  },
+  /** Diagnostic switches for the garment fit, then rebuild. */
+  garmentDebug(opts: { subdiv?: boolean; pushBoundary?: boolean }) {
+    if (opts.subdiv !== undefined) garmentSubdiv = opts.subdiv;
+    if (opts.pushBoundary !== undefined) pushSkipBoundary = !opts.pushBoundary;
+    rebuild('final');
+    return { subdiv: garmentSubdiv, pushBoundary: !pushSkipBoundary };
   },
   /** Diagnostic: mount garments without skinning, then rebuild. */
   garmentSkin(on: boolean) { garmentSkin_ = on; rebuild('final'); return on; },
