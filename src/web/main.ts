@@ -558,7 +558,13 @@ document.addEventListener('visibilitychange', () => {
 
 nameEl.textContent = 'Character';
 subEl.textContent = describe();
-rebuild('final');
+// Do not build here. The base mesh, the garment and the weights all arrive
+// asynchronously, so a build at boot is a build of the unshaped procedural
+// figure, and the real one replaces it a second later. That is what put two
+// different meshes on one screen and made every capture a coin toss.
+// loadCc0Base() builds once, after everything is in.
+if (cc0Head) rebuild('final');
+else document.body.dataset.building = 'true';
 
 /**
  * A tiny scripting surface. Used by the screenshot script and handy in the
