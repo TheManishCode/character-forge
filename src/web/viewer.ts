@@ -38,7 +38,7 @@ export class Viewer {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.setSize(container.clientWidth, container.clientHeight);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 0.88;
+    this.renderer.toneMappingExposure = 0.72;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -225,8 +225,8 @@ export class Viewer {
       'three-quarter': [r * 0.62, h * 0.7, r * 0.78],
       side: [r, h * 0.62, 0.02],
       back: [0, h * 0.62, -r],
-      face: [0, headY + h * 0.01, face * 1.45],
-      'face-three-quarter': [face * 0.8, headY + h * 0.01, face * 1.2],
+      face: [0, headY - h * 0.02, h * 1.02],
+      'face-three-quarter': [h * 0.42, headY - h * 0.02, h * 0.93],
       hands: [0, h * 0.46, h * 0.30],
     };
     // An 85 mm portrait lens for the head, a 50 mm for the full figure. Focal
