@@ -117,7 +117,9 @@ function regionMask(p: CharacterParams, L: Landmarks, spec: GarmentSpec): { sdf:
     const top = L.hipY + H * 0.03;
     const hem = spec.id === 'shorts' ? L.kneeY + H * 0.09 : L.ankleY + H * 0.01;
     const half = L.hipHalf * 1.2;
-    const legRadius = L.hipHalf * 0.60;
+    // The mask has to be wider than the thigh or it cuts the cloth open on the
+    // thigh itself, which is what left ragged holes.
+    const legRadius = L.hipHalf * 0.80;
     const side = spec.side ?? 1;
     const hip: Vec3 = [side * L.joints.LeftUpLeg[0], L.joints.LeftUpLeg[1], L.joints.LeftUpLeg[2]];
     const knee: Vec3 = [side * L.joints.LeftLeg[0], L.joints.LeftLeg[1], L.joints.LeftLeg[2]];
@@ -130,7 +132,7 @@ function regionMask(p: CharacterParams, L: Landmarks, spec: GarmentSpec): { sdf:
     const thigh = capsuleSdf(hip, upperEnd, legRadius);
     const lower = capsuleSdf([knee[0], knee[1] + H * 0.01, knee[2]], [ankle[0], hem, ankle[2]], legRadius * 0.86);
     const capCentre: Vec3 = [side * L.hipHalf * 0.5, (top + L.crotchY) * 0.5, 0];
-    const cap = boxSdf(capCentre, [L.hipHalf * 0.56, (top - L.crotchY) * 0.5 + H * 0.01, L.hipDepth * 1.05], H * 0.02);
+    const cap = boxSdf(capCentre, [L.hipHalf * 0.62, (top - L.crotchY) * 0.5 + H * 0.01, L.hipDepth * 1.15], H * 0.02);
     const mask = (x: number, y: number, z: number) => {
       let d = Math.min(cap(x, y, z), thigh(x, y, z));
       if (spec.id !== 'shorts') d = Math.min(d, lower(x, y, z));
