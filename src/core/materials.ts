@@ -210,9 +210,9 @@ export function skinAlbedoTexture(hex: string): THREE.Texture | null {
       const patch = mid(u * 22, v * 22);
       const grain = fine(u * 220, v * 220);
       const t = new THREE.Color().copy(base);
-      t.lerp(flush, Math.max(0, blotch - 0.55) * 0.2);
-      t.lerp(cool, Math.max(0, 0.45 - patch) * 0.12);
-      const k = 0.955 + grain * 0.07 + (patch - 0.5) * 0.035;
+      t.lerp(flush, Math.max(0, blotch - 0.58) * 0.11);
+      t.lerp(cool, Math.max(0, 0.45 - patch) * 0.07);
+      const k = 0.972 + grain * 0.035 + (patch - 0.5) * 0.02;
       const i = (y * size + x) * 4;
       img.data[i] = Math.min(255, Math.round(t.r * 255 * k));
       img.data[i + 1] = Math.min(255, Math.round(t.g * 255 * k));
