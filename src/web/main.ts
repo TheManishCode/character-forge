@@ -19,6 +19,7 @@ import {
   raceSexAgeWeights,
 } from '../core/macrodetails';
 import { MhWeights, parseMhWeights } from '../core/mhWeights';
+import { cc0EyeTextureMap } from '../core/materials';
 import { downloadBuffer, exportGLB } from '../core/export';
 import { ViewAngle, Viewer } from './viewer';
 import { chips, colourRow, el, section, slider, swatches } from './ui';
@@ -119,10 +120,9 @@ async function loadCc0Base(): Promise<void> {
         const er = await fetch(eyeUrl);
         if (er.ok) {
           cc0Eyes = parseObj(await er.text());
-          const texUrl = cc0Url.replace(/makehuman-base\.obj$/, 'makehuman-eye-iris-brown.png');
-          cc0EyeTexture = await new THREE.TextureLoader().loadAsync(texUrl);
-          cc0EyeTexture.colorSpace = THREE.SRGBColorSpace;
-          cc0EyeTexture.anisotropy = 4;
+          // The shipped eye maps are flat grey with no iris disc, so the map
+          // is drawn to the mesh's own UV island instead.
+          cc0EyeTexture = cc0EyeTextureMap();
           document.body.dataset.eyes = 'loaded';
         }
       } catch {
