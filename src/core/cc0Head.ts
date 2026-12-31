@@ -87,7 +87,7 @@ export function buildCc0Head(parsed: ParsedObj, L: Landmarks): { geometry: THREE
   // Cut at the base's own neck rather than our landmark: the two proportions
   // differ, and cutting on ours leaves only a sliver of chin. The neck overlap
   // in the body mesh hides the open edge.
-  const cut = L.height * 0.845;
+  const cut = L.height * 0.885;
   const keep = new Uint8Array(base.vertexCount);
   for (let i = 0; i < base.vertexCount; i++) keep[i] = p[i * 3 + 1] >= cut ? 1 : 0;
 
