@@ -284,6 +284,18 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
     });
     addSkinned(g, mat, 'hair-proxy', 'Head');
     disposables.push(mat);
+    // The cap goes behind the proxy as well. Without it every alpha hole in the
+    // proxy's own hairline shows bare scalp, which is the rust rim that reads
+    // along the hairline; the proxy is a shell of strands, not a solid.
+    const cap = (options.scalpShell ?? true) ? buildScalpShell(cc0BodyGeom!, L, 0.0022) : null;
+    if (cap) {
+      const capMat = new THREE.MeshStandardMaterial({
+        color: new THREE.Color(p.hairColor).multiplyScalar(0.30),
+        roughness: 0.86,
+        metalness: 0,
+      });
+      addSkinned(cap, capMat, 'scalp', 'Head');
+    }
   } else if (options.cc0Head && p.hairStyle !== 'bald') {
     // Short hair as a scalp shell cut from the body mesh. Cards come later; a
     // bare cranium reads as a mannequin no matter how the skin is lit.
