@@ -219,7 +219,7 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
   if (options.cc0Head && p.hairStyle !== 'bald') {
     // Short hair as a scalp shell cut from the body mesh. Cards come later; a
     // bare cranium reads as a mannequin no matter how the skin is lit.
-    const cards = buildScalpCards(cc0BodyGeom!, L, p.hairColor, 0.5);
+    const cards = buildScalpCards(cc0BodyGeom!, L, p.hairColor, 0.5, p.hairStyle);
     if (cards) {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(cards.positions, 3));
@@ -235,7 +235,7 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
       });
       addSkinned(g, mat, 'scalp-cards', 'Head');
     }
-    const scalp = options.scalpShell ? buildScalpShell(cc0BodyGeom!, L, 0.0035) : null;
+    const scalp = (options.scalpShell ?? true) ? buildScalpShell(cc0BodyGeom!, L, 0.0035) : null;
     if (scalp) {
       const scalpMat = new THREE.MeshStandardMaterial({
         color: new THREE.Color(p.hairColor).multiplyScalar(0.42),
