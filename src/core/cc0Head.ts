@@ -256,10 +256,13 @@ export function baseLayerGeometry(body: THREE.BufferGeometry, L: Landmarks, thic
   // of the shoulders.
   const yTop = L.chinY + L.headHeight * 0.01;
   const kept: number[] = [];
+  // A triangle is kept only when all three of its vertices are below the cut.
+  // Cutting on the centroid leaves triangles that straddle the line, and the
+  // skin behind them shows through the resulting teeth as a ragged orange
+  // collar. Dropping the straddling triangles leaves one clean edge instead.
   for (let t = 0; t < idx.count; t += 3) {
     const a = idx.getX(t), b = idx.getX(t + 1), c = idx.getX(t + 2);
-    const cy = (src.getY(a) + src.getY(b) + src.getY(c)) / 3;
-    if (cy > yTop) continue;
+    if (src.getY(a) > yTop || src.getY(b) > yTop || src.getY(c) > yTop) continue;
     kept.push(a, b, c);
   }
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
