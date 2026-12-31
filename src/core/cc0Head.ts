@@ -252,6 +252,7 @@ export function insideAperture(x: number, y: number, z: number, ap: EyeAperture)
 export function clipToSurface(
   geom: THREE.BufferGeometry,
   valueAt: (x: number, y: number, z: number) => number,
+  vertexValues?: Float32Array,
 ): { geometry: THREE.BufferGeometry; boundary: [number, number][]; source: number[] } {
   const pos = geom.getAttribute('position') as THREE.BufferAttribute;
   const nrm = geom.getAttribute('normal') as THREE.BufferAttribute | undefined;
@@ -312,9 +313,9 @@ export function clipToSurface(
   const tri: number[] = [];
   for (let t = 0; t < idx.count; t += 3) {
     const a = idx.getX(t), b = idx.getX(t + 1), c = idx.getX(t + 2);
-    const va = valueAt(pos.getX(a), pos.getY(a), pos.getZ(a));
-    const vb = valueAt(pos.getX(b), pos.getY(b), pos.getZ(b));
-    const vc = valueAt(pos.getX(c), pos.getY(c), pos.getZ(c));
+    const va = vertexValues ? vertexValues[a] : valueAt(pos.getX(a), pos.getY(a), pos.getZ(a));
+    const vb = vertexValues ? vertexValues[b] : valueAt(pos.getX(b), pos.getY(b), pos.getZ(b));
+    const vc = vertexValues ? vertexValues[c] : valueAt(pos.getX(c), pos.getY(c), pos.getZ(c));
     const inA = va >= 0, inB = vb >= 0, inC = vc >= 0;
     if (inA && inB && inC) {
       tri.push(copy(a), copy(b), copy(c));
@@ -373,8 +374,33 @@ export function baseLayerGeometry(body: THREE.BufferGeometry, L: Landmarks, thic
   shell.setIndex(idx.clone());
 
   // The cut, along a line rather than along triangle edges.
+  //
+  // A horizontal plane through a body is not a smooth line: the chest undulates
+  // by a few millimetres over a few centimetres, so the intersection zigzags at
+  // exactly the triangle size however the triangles are split. Smoothing the
+  // height field across the surface first turns the cut into the gentle curve a
+  // neckline should be.
   const yTop = L.shoulderY + 0.015;
-  const { geometry, boundary, source } = clipToSurface(shell, (_x, y) => yTop - y);
+  const values = new Float32Array(n);
+  for (let i = 0; i < n; i++) values[i] = src.getY(i);
+  const adjacency: number[][] = Array.from({ length: n }, () => []);
+  for (let t = 0; t < idx.count; t += 3) {
+    const a = idx.getX(t), b = idx.getX(t + 1), c = idx.getX(t + 2);
+    adjacency[a].push(b, c); adjacency[b].push(a, c); adjacency[c].push(a, b);
+  }
+  for (let pass = 0; pass < 6; pass++) {
+    const next = new Float32Array(values);
+    for (let i = 0; i < n; i++) {
+      const nb = adjacency[i];
+      if (!nb.length) continue;
+      let sum = values[i];
+      for (const j of nb) sum += values[j];
+      next[i] = sum / (nb.length + 1);
+    }
+    values.set(next);
+  }
+  for (let i = 0; i < n; i++) values[i] = yTop - values[i];
+  const { geometry, boundary, source } = clipToSurface(shell, () => 0, values);
 
   // The hem: every boundary vertex is joined back to the surface it came from,
   // which closes the shell onto the skin and turns the cut line into an edge.
