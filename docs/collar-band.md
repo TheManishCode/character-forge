@@ -33,3 +33,26 @@ reads as cloth from every angle rather than as paper.
 
 Do not spend further runs smoothing the cut line itself. That path was tried
 twice and made the sawtooth smaller without addressing why it reads as paper.
+
+## Superseded (31 Dec, second review)
+
+The cut-and-band path is abandoned entirely, not repaired. A garment is not a
+hole in a body mesh: it is its own mesh with its own topology, collar, sleeves
+and hem. The shell-cut code path is to be deleted and the garment taken from the
+CC0 asset set instead, fitted from the same parameters that drive the body.
+
+### Licence check, first pass (31 Dec)
+
+- The MakeHuman application repository, which is where our body, hair proxies,
+  eyes and eyebrows come from, ships `LICENSE.ASSETS.md`. Its whole content is
+  the CC0 1.0 Universal legal text, with no carve-outs and no per-asset
+  exceptions. That is the licence covering the assets in that repository,
+  including the hair proxies already in `public/base/hair/`.
+- That repository's bundled `makehuman/data/` directory contains 3dobjs,
+  animations, eyebrows, eyes, hair, materials, modifiers, poses, proxymeshes,
+  rigs, skins, targets, textures and uvs. **There is no clothes directory in
+  it.** So the CC0 clothing has to come from the separate community asset pack,
+  which is distributed outside that repository.
+- Not yet established: which pack, whether a shirt in it fits the figure, and
+  what the licence file inside that pack says. That check is the next step and
+  must be done against the pack itself before anything is committed from it.
