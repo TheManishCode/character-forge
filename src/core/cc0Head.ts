@@ -1454,9 +1454,14 @@ export function buildScalpCards(
     // No sideburn tufts: past the widest point of the skull the cards hang in
     // front of the ears like dark blobs.
     if (Math.abs(x) > maxAbsX * 0.94) continue;
-    // Raised a little over the whole skull: the cards hang down from their roots,
-    // so a hairline set at the anatomical one puts the fringe on the brow.
-    const line = hairlineAt(x, z) + headH * 0.035 + wobble(x, z) * headH * 0.13;
+    // The hairline is lifted over the whole skull, because cards hang down from
+    // their roots, and it recedes again at the temples: a real hairline runs back
+    // before it comes forward, and without that recession the outline is a smooth
+    // arc no matter what the tips do.
+    const lateral = Math.min(1, Math.abs(x) / Math.max(1e-5, maxAbsX));
+    const frontnessRoot = Math.max(0, Math.min(1, (z - (backZ + (frontZ - backZ) * 0.45)) / Math.max(1e-5, (frontZ - backZ) * 0.55)));
+    const temple = Math.exp(-Math.pow((lateral - 0.62) / 0.16, 2)) * frontnessRoot;
+    const line = hairlineAt(x, z) + headH * 0.035 + wobble(x, z) * headH * 0.16 + headH * 0.085 * temple;
     if (y < line) continue;
     if (nrm.getY(i) < -0.35) continue;
     roots.push(i);
@@ -1469,6 +1474,7 @@ export function buildScalpCards(
   const style = CARD_STYLES[styleId] ?? CARD_STYLES['short-crop'];
   const total = Math.round(style.count * (0.5 + density));
   const perRoot = Math.max(1, Math.ceil(total / roots.length));
+  const crownOf = (i: number) => Math.max(0, Math.min(1, nrm.getY(i)));
   const base = new THREE.Color(colour);
   const positions: number[] = [];
   const normals: number[] = [];
@@ -1482,8 +1488,11 @@ export function buildScalpCards(
     if (rn.lengthSq() < 1e-12) continue;
     rn.normalize();
     // Hair leaves the scalp downward and toward the back of the head. Pure
-    // surface-down on the forehead sends every front strand over the brow.
-    const fall = new THREE.Vector3(0, -1, -0.55).normalize();
+    // surface-down on the forehead sends every front strand over the brow, so the
+    // front band gets its own comb: back and to one side, which lifts the fringe
+    // off the forehead the way real front hair sits.
+    const rootFront = Math.max(0, Math.min(1, (pos.getZ(vi) - (backZ + (frontZ - backZ) * 0.45)) / Math.max(1e-5, (frontZ - backZ) * 0.55)));
+    const fall = new THREE.Vector3(0, -1, -0.55).normalize().lerp(new THREE.Vector3(0.55, 0.30, -1).normalize(), rootFront * 0.85).normalize();
     const tangent = fall.clone().addScaledVector(rn, -fall.dot(rn));
     if (tangent.lengthSq() < 1e-6) tangent.set(0, 0, -1);
     tangent.normalize();
@@ -1499,7 +1508,12 @@ export function buildScalpCards(
     tangent.set(tx, ty, tz).normalize();
     const px0 = pos.getX(vi), py0 = pos.getY(vi), pz0 = pos.getZ(vi);
 
-    for (let k = 0; k < perRoot; k++) {
+    // Mass where hair actually sits: less on the crown, more at the back and
+    // sides. A uniform spread over the skull is what reads as a moulded shape.
+    const crown = crownOf(vi);
+    const mass = 0.55 + 0.95 * (1 - crown);
+    const cardsHere = Math.max(1, Math.round(perRoot * mass));
+    for (let k = 0; k < cardsHere; k++) {
       const j1 = (rnd() - 0.5) * style.width * 2.2;
       const j2 = (rnd() - 0.5) * style.width * 2.2;
       const j3 = (rnd() - 0.5) * style.width * 1.4;
@@ -1509,7 +1523,9 @@ export function buildScalpCards(
 
       const frontness = Math.max(0, Math.min(1, (pz - (backZ + (frontZ - backZ) * 0.5)) / Math.max(1e-5, (frontZ - backZ) * 0.5)));
       const sideness = Math.min(1, Math.abs(px) / Math.max(1e-5, maxAbsX));
-      const len = style.length * (0.45 + 1.3 * rnd()) * (1 - 0.8 * frontness) * (1 - 0.25 * sideness);
+      // At the front edge the length is varied hard rather than uniformly cut, so
+      // the boundary is ragged instead of a line.
+      const len = style.length * (0.45 + 1.3 * rnd()) * (1 - frontness * (0.30 + 0.65 * rnd())) * (1 - 0.25 * sideness);
       const width = style.width * (0.7 + 0.6 * rnd());
       const shade = 0.72 + 0.5 * rnd();
       const r = base.r * shade, g = base.g * shade, b = base.b * shade;
@@ -1518,7 +1534,7 @@ export function buildScalpCards(
       for (let sIdx = 0; sIdx <= SEGMENTS; sIdx++) {
         const t = sIdx / SEGMENTS;
         const arc = len * t;
-        const lift = style.lift * Math.sin(Math.PI * Math.min(1, t * 0.9)) + 0.0009;
+        const lift = (style.lift * (1 - 0.45 * crown)) * Math.sin(Math.PI * Math.min(1, t * 0.9)) + 0.0009;
         const cx = px + rn.x * lift + tangent.x * arc;
         const cy = py + rn.y * lift + tangent.y * arc - len * 0.45 * t * t;
         const cz = pz + rn.z * lift + tangent.z * arc - 0.22 * arc;
