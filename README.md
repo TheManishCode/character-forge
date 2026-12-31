@@ -15,7 +15,7 @@ face, hair and clothing are regenerated from scratch.
 | Body | sex, stature 1.45–2.05 m, build, muscle, shoulder and hip width, limb and torso length, head scale |
 | Face | face width, jaw, chin, cheekbones, brow ridge, nose width/bridge/length, lips, eye size/spacing/tilt, ears, facial hair |
 | Skin | the ten Monk Skin Tone Scale swatches, plus a skin shader with sheen and a light clearcoat |
-| Hair | twelve styles (buzz to braids, cap-plus-strand-card) in eleven natural colours |
+| Hair | twelve styles (buzz to braids, cap-plus-strand-card) in eleven natural colours; currently switched off while the CC0 head is in use, since the old styles were grown on the procedural skull |
 | Clothing | tops, outer layers, bottoms and shoes as separate skinned meshes, with per-garment colours |
 | Rig | 22-bone standard humanoid hierarchy, four-influence skin weights, exported in the GLB |
 | Animation | idle, walk, run, turn, sit, wave, nod, point, generated on the rig's bone names |
@@ -41,6 +41,25 @@ Three consequences are worth knowing:
    object onto a rigged GLB whose morph targets follow the naming convention in
    `MORPH_CONVENTION`. A licensed scanned base plugs in there and the customiser
    does not change.
+
+## The head base
+
+The face is not generated from primitives. It is the **MakeHuman base mesh**, a
+modelled human head with real eyelids, nose wings and lips, cut above the
+shoulders, welded, Loop-subdivided and fitted to our landmarks, then skinned to
+our rig and shaded with our material.
+
+**Licence, verified at the source:** MakeHuman's `LICENSE.md`, section C, states
+that the bundled assets — "the base mesh and proxies, targets and modifiers,
+textures, clothes, poses and expressions" — "have been released under CC0 1.0
+Universal". The asset file itself carries the same notice in its header ("This
+asset was explicitly released as CC0 in september 2020"). MakeHuman's
+application code is AGPL; none of it is used or linked here. Only the CC0 mesh
+data is used, copied unmodified to `public/base/makehuman-base.obj`.
+Source: https://github.com/makehumancommunity/makehuman
+
+The rest of the body, the hands, feet, clothing, hair and rig are ours, generated
+in this repository.
 
 ## What this is not
 
