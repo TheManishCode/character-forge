@@ -291,8 +291,10 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
     // The proxy is fitted through its .mhclo: each hair vertex hangs from three
     // base vertices with barycentric weights plus an offset, so it sits on the
     // skull we actually render, shaped base and all.
+    // Hair keeps its offsets unscaled: scaling them stands the proxy's strands up
+    // off the skull and puts spikes on the crown.
     const fitted = options.cc0Hair.fit
-      ? fitProxy(options.cc0Hair.parsed, options.cc0Hair.fit, options.cc0Head)
+      ? fitProxy(options.cc0Hair.parsed, options.cc0Hair.fit, options.cc0Head, false)
       : null;
     const seated = fitted
       ? { ...options.cc0Hair.parsed, positions: fitted }

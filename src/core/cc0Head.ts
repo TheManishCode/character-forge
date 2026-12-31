@@ -1300,7 +1300,7 @@ export function parseProxyFit(text: string): ProxyFit {
  * and our meshes are split per texture coordinate, so both sides are resolved
  * back to the OBJ's own vertex order before anything is interpolated.
  */
-export function fitProxy(parsed: ParsedObj, fit: ProxyFit, base: ParsedObj): Float32Array | null {
+export function fitProxy(parsed: ParsedObj, fit: ProxyFit, base: ParsedObj, useScales = true): Float32Array | null {
   const fitCount = fit.index.length / 3;
   if (fitCount === 0) return null;
   const bp = base.positions;
@@ -1339,7 +1339,7 @@ export function fitProxy(parsed: ParsedObj, fit: ProxyFit, base: ParsedObj): Flo
       const w = fit.weight[pv * 3 + k];
       if (w > dominantW) { dominantW = w; dominant = fit.index[pv * 3 + k]; }
     }
-    for (const r of fit.scaleRanges) {
+    for (const r of useScales ? fit.scaleRanges : []) {
       if (dominant >= r.first && dominant <= r.last) {
         if (r.axis === 0) sx = r.factor;
         else if (r.axis === 1) sy = r.factor;
