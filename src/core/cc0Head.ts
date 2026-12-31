@@ -704,35 +704,78 @@ export function transformLike(parsed: ParsedObj, base: ParsedObj, heightMetres: 
   return { ...parsed, positions: out };
 }
 
+export interface ProxyFit {
+  /** Three base vertex indices per proxy vertex. */
+  index: Uint32Array;
+  /** Barycentric weights for those three. */
+  weight: Float32Array;
+  /** Offset in decimetres added after interpolation. */
+  offset: Float32Array;
+}
+
 /**
- * Seat a hair proxy on the skull. The proxy is authored in the base mesh's
- * space, but its lowest row sits above the crown rather than at the hairline,
- * so it is shifted down until its bottom edge lands where a hairline sits: a
- * little under half a head height below the crown.
+ * Parse the fitting data in a .mhclo: one line per proxy vertex carrying the
+ * three base vertices it hangs from, their barycentric weights, and the offset.
+ * That is how a proxy is meant to sit on the skull, so nothing is guessed.
  */
-export function seatHairProxy(parsed: ParsedObj, base: ParsedObj, L: Landmarks): ParsedObj {
+export function parseProxyFit(text: string): ProxyFit {
+  const idx: number[] = [];
+  const wgt: number[] = [];
+  const off: number[] = [];
+  for (const line of text.split('\n')) {
+    if (line.length === 0 || line.charCodeAt(0) === 35) continue; // '#'
+    const parts = line.trim().split(/\s+/);
+    if (parts.length !== 9) continue;
+    const nums = parts.map(Number);
+    if (!nums.every((n) => Number.isFinite(n))) continue;
+    idx.push(nums[0], nums[1], nums[2]);
+    wgt.push(nums[3], nums[4], nums[5]);
+    off.push(nums[6], nums[7], nums[8]);
+  }
+  return {
+    index: new Uint32Array(idx),
+    weight: new Float32Array(wgt),
+    offset: new Float32Array(off),
+  };
+}
+
+/** Place a proxy's vertices on the base mesh through its .mhclo fit. */
+export function fitProxy(
+  vertexCount: number,
+  fit: ProxyFit,
+  base: ParsedObj,
+): Float32Array | null {
+  if (fit.index.length !== vertexCount * 3) return null;
   const bp = base.positions;
-  let minY = Infinity, maxY = -Infinity;
-  for (let i = 1; i < bp.length; i += 3) {
-    if (bp[i] < minY) minY = bp[i];
-    if (bp[i] > maxY) maxY = bp[i];
+  // The fit indexes the base OBJ's own vertex order; our mesh is split per
+  // texture coordinate, so each original index is resolved to one split vertex.
+  const src = base.sourceVertex;
+  let maxOriginal = base.vertexCount - 1;
+  if (src) for (let i = 0; i < src.length; i++) if (src[i] > maxOriginal) maxOriginal = src[i];
+  const toSplit = new Int32Array(maxOriginal + 1).fill(-1);
+  for (let i = 0; i < base.vertexCount; i++) {
+    const o = src ? src[i] : i;
+    if (toSplit[o] < 0) toSplit[o] = i;
   }
-  const p = parsed.positions;
-  let hairMin = Infinity;
-  for (let i = 1; i < p.length; i += 3) if (p[i] < hairMin) hairMin = p[i];
-  // The base spans (maxY - minY) decimetres for the whole figure, so one metre
-  // is (maxY - minY) / L.height decimetres.
-  const dmPerMetre = (maxY - minY) / Math.max(0.5, L.height);
-  const headHDecim = L.headHeight * dmPerMetre;
-  const targetBottom = maxY - headHDecim * 0.45;
-  const shift = targetBottom - hairMin;
-  const out = new Float32Array(p.length);
-  for (let i = 0; i < p.length; i += 3) {
-    out[i] = p[i];
-    out[i + 1] = p[i + 1] + shift;
-    out[i + 2] = p[i + 2];
+  const count = maxOriginal + 1;
+  const out = new Float32Array(vertexCount * 3);
+  for (let v = 0; v < vertexCount; v++) {
+    let x = 0, y = 0, z = 0;
+    for (let k = 0; k < 3; k++) {
+      const bi = fit.index[v * 3 + k];
+      const w = fit.weight[v * 3 + k];
+      if (bi >= count) return null;
+      const si = toSplit[bi];
+      if (si < 0) return null;
+      x += bp[si * 3] * w;
+      y += bp[si * 3 + 1] * w;
+      z += bp[si * 3 + 2] * w;
+    }
+    out[v * 3] = x + fit.offset[v * 3];
+    out[v * 3 + 1] = y + fit.offset[v * 3 + 1];
+    out[v * 3 + 2] = z + fit.offset[v * 3 + 2];
   }
-  return { ...parsed, positions: out };
+  return out;
 }
 
 export const CC0_BASE_URL = '/base/makehuman-base.obj';

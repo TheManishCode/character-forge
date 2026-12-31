@@ -8,6 +8,7 @@ import { HAIR_STYLE_LABELS } from '../core/hair';
 import { CLIP_LIST, ClipName } from '../core/animations';
 import { BuiltCharacter, Quality, buildCharacter } from '../core/character';
 import { ParsedObj, parseObj } from '../core/cc0Head';
+import { parseProxyFit, ProxyFit } from '../core/cc0Head';
 import {
   MacrodetailAxes,
   RACE_FOR_ANCESTRY,
@@ -46,7 +47,7 @@ let mhWeights: MhWeights | null = null;
 let cc0Eyes: ParsedObj | null = null;
 let cc0EyeTexture: THREE.Texture | null = null;
 // A hair proxy from the CC0 system kit, modelled for this skull.
-let cc0Hair: { parsed: ParsedObj; texture: THREE.Texture | null } | null = null;
+let cc0Hair: { parsed: ParsedObj; texture: THREE.Texture | null; fit: ProxyFit | null } | null = null;
 
 const cc0Url = (import.meta.env.VITE_CC0_BASE as string | undefined) ?? `${import.meta.env.BASE_URL}base/makehuman-base.obj`;
 const cc0Fallbacks = [cc0Url];
@@ -92,7 +93,12 @@ async function loadCc0Base(): Promise<void> {
             tex.colorSpace = THREE.SRGBColorSpace;
             tex.anisotropy = 4;
           } catch { tex = null; }
-          cc0Hair = { parsed, texture: tex };
+          let fit: ProxyFit | null = null;
+          try {
+            const mr = await fetch(`${hairBase}.mhclo`);
+            if (mr.ok) fit = parseProxyFit(await mr.text());
+          } catch { fit = null; }
+          cc0Hair = { parsed, texture: tex, fit };
           document.body.dataset.hair = 'loaded';
         }
       } catch {

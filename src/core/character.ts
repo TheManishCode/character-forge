@@ -9,7 +9,7 @@ import { CharacterParams, normaliseParams, skinToneHex } from './params';
 import { Landmarks, bodyBlobs, bodyBounds, computeLandmarks } from './anatomy';
 import { HeadGeometry, buildHead } from './head';
 import { MhWeights, skinFromMhWeights } from './mhWeights';
-import { ParsedObj, normaliseBase, transformLike, seatHairProxy, buildCc0BodyGeometry, buildCc0Eyes, buildCc0HairCards, buildCc0Head, buildCc0HairShell, eyeAnchorsFromBody, buildScalpShell, buildScalpCards } from './cc0Head';
+import { ParsedObj, normaliseBase, transformLike, fitProxy, ProxyFit, buildCc0BodyGeometry, buildCc0Eyes, buildCc0HairCards, buildCc0Head, buildCc0HairShell, eyeAnchorsFromBody, buildScalpShell, buildScalpCards } from './cc0Head';
 import { buildFoot, buildHand, handJoints } from './limbs';
 import { garmentField, garmentSpecs } from './garments';
 import { buildHair } from './hair';
@@ -47,7 +47,7 @@ export interface BuildOptions {
   /** MakeHuman's own eyeball mesh and its sclera/iris texture. */
   cc0Eyes?: ParsedObj | null;
   /** A CC0 hair proxy modelled for the same skull, in the base mesh's space. */
-  cc0Hair?: { parsed: ParsedObj; texture: THREE.Texture | null } | null;
+  cc0Hair?: { parsed: ParsedObj; texture: THREE.Texture | null; fit: ProxyFit | null } | null;
   cc0EyeTexture?: THREE.Texture | null;
   /** Off until the shell's triangle edge is replaced by a groomed hairline. */
   scalpShell?: boolean;
@@ -222,9 +222,16 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
   // Hair.
   const hair = buildHair(p, L, head, res.hair);
   if (options.cc0Head && options.cc0Hair && p.hairStyle !== 'bald') {
-    // A hair proxy is modelled for this skull in the base mesh's own space, so
-    // it seats on the head with the same normalisation the body gets.
-    const norm = transformLike(seatHairProxy(options.cc0Hair.parsed, options.cc0Head, L), options.cc0Head, L.height);
+    // The proxy is fitted through its .mhclo: each hair vertex hangs from three
+    // base vertices with barycentric weights plus an offset, so it sits on the
+    // skull we actually render, shaped base and all.
+    const fitted = options.cc0Hair.fit
+      ? fitProxy(options.cc0Hair.parsed.vertexCount, options.cc0Hair.fit, options.cc0Head)
+      : null;
+    const seated = fitted
+      ? { ...options.cc0Hair.parsed, positions: fitted }
+      : options.cc0Hair.parsed;
+    const norm = transformLike(seated, options.cc0Head, L.height);
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(norm.positions, 3));
     g.setAttribute('uv', new THREE.BufferAttribute(norm.uvs, 2));
