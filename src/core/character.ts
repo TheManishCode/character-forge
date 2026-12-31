@@ -8,10 +8,11 @@ import { SDFField, Vec3, polygonize } from './sdf';
 import { CharacterParams, normaliseParams, skinToneHex } from './params';
 import { Landmarks, bodyBlobs, bodyBounds, computeLandmarks } from './anatomy';
 import { HeadGeometry, buildHead } from './head';
-import { buildFoot, buildHand } from './limbs';
+import { ParsedObj, buildCc0Head } from './cc0Head';
+import { buildFoot, buildHand, handJoints } from './limbs';
 import { garmentField, garmentSpecs } from './garments';
 import { buildHair } from './hair';
-import { JOINT_ORDER, Rig, buildRig, computeSkin } from './skeleton';
+import { JOINT_ORDER, JointName, Rig, buildRig, computeSkin } from './skeleton';
 import { ClipName, createClips } from './animations';
 import {
   eyeMaterial, fabricMaterial, hairCapMaterial, hairCardMaterial,
@@ -22,7 +23,7 @@ export type Quality = 'draft' | 'final';
 
 const RES: Record<Quality, { body: number; head: number; hand: number; garment: number; hair: number }> = {
   draft: { body: 100, head: 96, hand: 52, garment: 74, hair: 64 },
-  final: { body: 160, head: 132, hand: 76, garment: 108, hair: 96 },
+  final: { body: 160, head: 152, hand: 84, garment: 108, hair: 96 },
 };
 
 export interface BuiltCharacter {
@@ -39,6 +40,8 @@ export interface BuiltCharacter {
 
 export interface BuildOptions {
   quality?: Quality;
+  /** Optional CC0 head mesh; when present it replaces the procedural head. */
+  cc0Head?: ParsedObj | null;
   /** Reuse the rig and landmarks from a previous build of the same parameters. */
   reuse?: Pick<BuiltCharacter, 'rig' | 'landmarks'> | null;
 }
@@ -58,7 +61,14 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
   const quality = options.quality ?? 'final';
   const res = RES[quality];
   const L = options.reuse?.landmarks ?? computeLandmarks(p);
-  const rig = options.reuse?.rig ?? buildRig(L);
+  // The head is built first: its face joints become rig bones, so the face
+  // chain sits exactly on the geometry it deforms.
+  const head = buildHead(p, L);
+  const extraJoints: Record<string, [number, number, number]> = { ...head.joints };
+  for (const side of [-1, 1] as const) {
+    for (const joint of handJoints(p, L, side)) extraJoints[joint.name] = joint.pos;
+  }
+  const rig = options.reuse?.rig ?? buildRig(L, extraJoints);
 
   const root = new THREE.Group();
   root.name = 'character';
@@ -66,7 +76,7 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
   rig.root.updateMatrixWorld(true);
 
   const bones = JOINT_ORDER.map((n) => rig.bones[n]);
-  const boneIndexOf = (name: (typeof JOINT_ORDER)[number]) => JOINT_ORDER.indexOf(name);
+  const boneIndexOf = (name: JointName) => JOINT_ORDER.indexOf(name);
   const skeleton = new THREE.Skeleton(bones);
   const disposables: (THREE.BufferGeometry | THREE.Material | THREE.Texture)[] = [];
   const meshes: THREE.Mesh[] = [];
@@ -77,7 +87,7 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
     geom: THREE.BufferGeometry,
     material: THREE.Material,
     name: string,
-    rigidBone?: (typeof JOINT_ORDER)[number],
+    rigidBone?: JointName,
   ): THREE.SkinnedMesh => {
     const count = geom.getAttribute('position').count;
     if (rigidBone) {
@@ -116,13 +126,17 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
   addSkinned(bodyGeom, skinMat, 'body');
 
   // Head.
-  const head = buildHead(p, L);
   const headField = new SDFField(head.bounds.min, head.bounds.max, res.head);
   for (const blob of head.blobs) headField.add(blob);
-  const headGeom = geometryFromField(headField, 1);
-  const headMat = skinMaterial(skinHex, true);
-  applyFaceShading(headGeom, head, p);
-  addSkinned(headGeom, headMat, 'head');
+  if (options.cc0Head) {
+    const { geometry } = buildCc0Head(options.cc0Head, L);
+    addSkinned(geometry, skinMaterial(skinHex, false), 'head-cc0');
+  } else {
+    const headGeom = geometryFromField(headField, 1);
+    const headMat = skinMaterial(skinHex, true);
+    applyFaceShading(headGeom, head, p);
+    addSkinned(headGeom, headMat, 'head');
+  }
 
   // Hands.
   for (const side of [-1, 1] as const) {
@@ -130,7 +144,7 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
     const field = new SDFField(hand.bounds.min, hand.bounds.max, res.hand);
     for (const blob of hand.blobs) field.add(blob);
     const geom = geometryFromField(field, 1);
-    addSkinned(geom, skinMaterial(skinHex), side < 0 ? 'hand-left' : 'hand-right');
+    addSkinned(geom, skinMaterial(skinHex), side > 0 ? 'hand-left' : 'hand-right');
   }
 
   // Feet, unless shoes hide them.
@@ -140,7 +154,7 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
       const field = new SDFField(foot.bounds.min, foot.bounds.max, res.hand);
       for (const blob of foot.blobs) field.add(blob);
       const geom = geometryFromField(field, 1);
-      addSkinned(geom, skinMaterial(skinHex), side < 0 ? 'foot-left' : 'foot-right');
+      addSkinned(geom, skinMaterial(skinHex), side > 0 ? 'foot-left' : 'foot-right');
     }
   }
 
@@ -177,21 +191,7 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
     addSkinned(geom, hairCardMaterial(alpha), 'hair-cards', 'Head');
   }
 
-  // Eyes.
-  const eyeMat = eyeMaterial(irisFor(p));
-  disposables.push(eyeMat);
-  const headBone = rig.bones.Head;
-  for (const eye of head.eyes) {
-    const geom = new THREE.SphereGeometry(eye.radius, 24, 18);
-    const mesh = new THREE.Mesh(geom, eyeMat);
-    const world = headBone.getWorldPosition(new THREE.Vector3());
-    mesh.position.set(eye.centre[0] - world.x, eye.centre[1] - world.y, eye.centre[2] - world.z);
-    mesh.name = eye.side < 0 ? 'eye-left' : 'eye-right';
-    mesh.scale.set(1, 1, 0.92);
-    headBone.add(mesh);
-    meshes.push(mesh);
-    disposables.push(geom);
-  }
+  // Eyes are part of the head field and tinted there, so nothing can bury them.
 
   let vertices = 0;
   let triangles = 0;
@@ -279,6 +279,27 @@ function applyFaceShading(geom: THREE.BufferGeometry, head: HeadGeometry, p: Cha
         r *= 1 - 0.55 * k;
         g *= 1 - 0.58 * k;
         b *= 1 - 0.58 * k;
+      }
+    }
+
+    // Eyes: sclera, iris and pupil painted where the eyeball spheres are.
+    for (const eye of head.eyes) {
+      const dx = x - eye.centre[0];
+      const dy = y - eye.centre[1];
+      const dz = z - (eye.centre[2] + hh * 0.02);
+      const radial = Math.hypot(dx, dy);
+      const r3 = eye.radius;
+      if (dz > -r3 * 0.35 && radial < r3 * 1.05) {
+        const iris = r3 * 0.52;
+        const pupil = r3 * 0.22;
+        if (radial < pupil) {
+          r = 0.03; g = 0.03; b = 0.035;
+        } else if (radial < iris) {
+          const k = 1 - (radial - pupil) / (iris - pupil);
+          r = 0.18 + 0.10 * k; g = 0.13 + 0.07 * k; b = 0.09 + 0.05 * k;
+        } else {
+          r = 0.93; g = 0.92; b = 0.90;
+        }
       }
     }
 
