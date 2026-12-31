@@ -1454,7 +1454,9 @@ export function buildScalpCards(
     // No sideburn tufts: past the widest point of the skull the cards hang in
     // front of the ears like dark blobs.
     if (Math.abs(x) > maxAbsX * 0.94) continue;
-    const line = hairlineAt(x, z) + wobble(x, z) * headH * 0.075;
+    // Raised a little over the whole skull: the cards hang down from their roots,
+    // so a hairline set at the anatomical one puts the fringe on the brow.
+    const line = hairlineAt(x, z) + headH * 0.035 + wobble(x, z) * headH * 0.075;
     if (y < line) continue;
     if (nrm.getY(i) < -0.35) continue;
     roots.push(i);

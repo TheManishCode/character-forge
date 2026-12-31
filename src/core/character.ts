@@ -259,6 +259,19 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
     g.setAttribute('uv', new THREE.BufferAttribute(norm.uvs, 2));
     g.setIndex(new THREE.BufferAttribute(norm.indices, 1));
     g.computeVertexNormals();
+    // Lift the cloth off the skin. The .mhclo fits against the base mesh's own
+    // vertices, but the body is rendered subdivided, and subdivision pushes the
+    // surface outward past the garment in places, which is what shows as patches
+    // of skin through a white shirt. A millimetre and a half of clearance along
+    // the garment's own normals covers it without lifting the collar off the neck.
+    {
+      const gp = g.getAttribute('position') as THREE.BufferAttribute;
+      const gn = g.getAttribute('normal') as THREE.BufferAttribute;
+      for (let i = 0; i < gp.count; i++) {
+        gp.setXYZ(i, gp.getX(i) + gn.getX(i) * 0.0015, gp.getY(i) + gn.getY(i) * 0.0015, gp.getZ(i) + gn.getZ(i) * 0.0015);
+      }
+      gp.needsUpdate = true;
+    }
     if (fit) {
       const src = new Int32Array(parsed.vertexCount);
       const srcProxy = parsed.sourceVertex;
