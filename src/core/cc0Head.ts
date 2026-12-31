@@ -1015,7 +1015,7 @@ interface CardStyle {
 
 const CARD_STYLES: Record<string, CardStyle> = {
   buzz: { count: 6500, length: 0.012, lift: 0.002, width: 0.0026 },
-  'short-crop': { count: 1500, length: 0.034, lift: 0.011, width: 0.0072 },
+  'short-crop': { count: 22000, length: 0.034, lift: 0.008, width: 0.0034 },
   'side-part': { count: 11000, length: 0.036, lift: 0.006, width: 0.0032 },
   coils: { count: 8000, length: 0.030, lift: 0.008, width: 0.0040 },
   long: { count: 9000, length: 0.062, lift: 0.006, width: 0.0034 },
