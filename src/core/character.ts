@@ -205,6 +205,62 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
   }
 
 
+
+  /**
+   * One level of midpoint subdivision, with a record of which original vertex
+   * each new vertex descends from.
+   *
+   * The garment is fitted at 2,068 triangles against a body drawn at 39,852, so
+   * each facet is a flat chord across a curved chest and the body rises through
+   * the middle of the chord. No amount of pushing vertices out fixes that; the
+   * surface needs vertices between the old ones. Weights stay per original
+   * vertex, so every midpoint inherits its parent endpoint's base vertex, and
+   * the caller resolves that through the .mhclo fit table.
+   */
+  const subdivideGarment = (geom: THREE.BufferGeometry): { geometry: THREE.BufferGeometry; parentOf: Int32Array } => {
+    const pos = geom.getAttribute('position') as THREE.BufferAttribute;
+    const uv = geom.getAttribute('uv') as THREE.BufferAttribute | undefined;
+    const index = geom.getIndex();
+    const positions: number[] = [];
+    const uvs: number[] = [];
+    const parentOf: number[] = [];
+    for (let i = 0; i < pos.count; i++) {
+      positions.push(pos.getX(i), pos.getY(i), pos.getZ(i));
+      uvs.push(uv ? uv.getX(i) : 0, uv ? uv.getY(i) : 0);
+      parentOf.push(i);
+    }
+    const mids = new Map<string, number>();
+    const midpoint = (a: number, b: number): number => {
+      const key = a < b ? `${a}_${b}` : `${b}_${a}`;
+      const hit = mids.get(key);
+      if (hit !== undefined) return hit;
+      const i = positions.length / 3;
+      positions.push(
+        (pos.getX(a) + pos.getX(b)) / 2,
+        (pos.getY(a) + pos.getY(b)) / 2,
+        (pos.getZ(a) + pos.getZ(b)) / 2,
+      );
+      uvs.push(uv ? (uv.getX(a) + uv.getX(b)) / 2 : 0, uv ? (uv.getY(a) + uv.getY(b)) / 2 : 0);
+      // Inherit the endpoint that the .mhclo ties more strongly to the body,
+      // so a midpoint across the chest does not take its weights from the hem.
+      parentOf.push(a);
+      mids.set(key, i);
+      return i;
+    };
+    const out: number[] = [];
+    const count = index ? index.count : 0;
+    for (let t = 0; t < count; t += 3) {
+      const a = index!.getX(t), b = index!.getX(t + 1), c = index!.getX(t + 2);
+      const ab = midpoint(a, b), bc = midpoint(b, c), ca = midpoint(c, a);
+      out.push(a, ab, ca, ab, b, bc, ca, bc, c, ab, bc, ca);
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    geometry.setIndex(out);
+    return { geometry, parentOf: Int32Array.from(parentOf) };
+  };
+
   /**
    * Push a garment out of the body it is worn on.
    *
@@ -312,10 +368,13 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
     const fitted = fit ? fitProxy(parsed, fit, options.cc0Head) : null;
     const seated = fitted ? { ...parsed, positions: fitted } : parsed;
     const norm = transformLike(seated, options.cc0Head, L.height);
-    const g = new THREE.BufferGeometry();
+    let g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(norm.positions, 3));
     g.setAttribute('uv', new THREE.BufferAttribute(norm.uvs, 2));
     g.setIndex(new THREE.BufferAttribute(norm.indices, 1));
+    g.computeVertexNormals();
+    const sub = subdivideGarment(g);
+    g = sub.geometry;
     g.computeVertexNormals();
     // Lift the cloth off the skin. The .mhclo fits against the base mesh's own
     // vertices, but the body is rendered subdivided, and subdivision pushes the
@@ -332,10 +391,12 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
     }
     if (cc0BodyGeom) pushOutsideBody(g, cc0BodyGeom, 0.006);
     if (fit && !options.noGarmentSkin) {
-      const src = new Int32Array(parsed.vertexCount);
+      const total = g.getAttribute('position').count;
+      const src = new Int32Array(total);
       const srcProxy = parsed.sourceVertex;
-      for (let v = 0; v < parsed.vertexCount; v++) {
-        const pv = srcProxy ? srcProxy[v] : v;
+      for (let v = 0; v < total; v++) {
+        const parent = sub.parentOf[v] ?? v;
+        const pv = srcProxy ? srcProxy[parent] : parent;
         let best = 0;
         let bestW = -1;
         for (let k = 0; k < 3; k++) {
@@ -369,10 +430,13 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
     const fitted = fit ? fitProxy(parsed, fit, options.cc0Head) : null;
     const seated = fitted ? { ...parsed, positions: fitted } : parsed;
     const norm = transformLike(seated, options.cc0Head, L.height);
-    const g = new THREE.BufferGeometry();
+    let g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(norm.positions, 3));
     g.setAttribute('uv', new THREE.BufferAttribute(norm.uvs, 2));
     g.setIndex(new THREE.BufferAttribute(norm.indices, 1));
+    g.computeVertexNormals();
+    const sub = subdivideGarment(g);
+    g = sub.geometry;
     g.computeVertexNormals();
     {
       const gp = g.getAttribute('position') as THREE.BufferAttribute;
@@ -384,10 +448,12 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
     }
     if (cc0BodyGeom) pushOutsideBody(g, cc0BodyGeom, 0.006);
     if (fit && !options.noGarmentSkin) {
-      const src = new Int32Array(parsed.vertexCount);
+      const total = g.getAttribute('position').count;
+      const src = new Int32Array(total);
       const srcProxy = parsed.sourceVertex;
-      for (let v = 0; v < parsed.vertexCount; v++) {
-        const pv = srcProxy ? srcProxy[v] : v;
+      for (let v = 0; v < total; v++) {
+        const parent = sub.parentOf[v] ?? v;
+        const pv = srcProxy ? srcProxy[parent] : parent;
         let best = 0;
         let bestW = -1;
         for (let k = 0; k < 3; k++) {
