@@ -281,12 +281,14 @@ export function baseLayerGeometry(body: THREE.BufferGeometry, L: Landmarks, thic
   const posList = Array.from(pos);
   const uvList = uv ? Array.from(uv.array as Float32Array) : [];
   const rimIndex = new Map<number, number>();
+  const rimParent: number[] = [];
   const rimVertex = (i: number): number => {
     const seen = rimIndex.get(i);
     if (seen !== undefined) return seen;
     const n2 = posList.length / 3;
     posList.push(src.getX(i), src.getY(i), src.getZ(i));
     if (uv) uvList.push(uv.getX(i), uv.getY(i));
+    rimParent.push(i);
     rimIndex.set(i, n2);
     return n2;
   };
@@ -319,7 +321,19 @@ export function baseLayerGeometry(body: THREE.BufferGeometry, L: Landmarks, thic
   }
   if (uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(uvList), 2));
   g.setIndex(kept);
-  g.userData.sourceVertex = body.userData.sourceVertex;
+  // The rim vertices inherit the skin weights of the vertex they were split
+  // from. Without this the appended vertices have no weight entry, the skinned
+  // mesh gets NaN weights and the shell stretches across the figure as sheets.
+  const sourceVertex = body.userData.sourceVertex as Int32Array | undefined;
+  if (sourceVertex) {
+    const extended = new Int32Array(posList.length / 3);
+    extended.set(sourceVertex.subarray(0, Math.min(sourceVertex.length, n)));
+    for (let i = 0; i < rimParent.length; i++) {
+      const parent = rimParent[i];
+      extended[n + i] = sourceVertex[parent] ?? parent;
+    }
+    g.userData.sourceVertex = extended;
+  }
   return g;
 }
 
