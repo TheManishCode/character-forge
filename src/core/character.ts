@@ -334,7 +334,16 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
     }
     // The scalp shell stays behind the cards: it is what stops the gaps between
     // strands showing bare skin as a pale rim along the hairline.
-    const cap = (options.scalpShell ?? true) ? buildScalpShell(cc0BodyGeom!, L, 0.0022, L.headHeight * 0.045) : null;
+        // The shell's cut follows the same raised, receding, wobbling line as the
+    // card roots, so its own hard edge sits under them and is never the outline.
+    const cap = (options.scalpShell ?? true)
+      ? buildScalpShell(cc0BodyGeom!, L, 0.0022, (x, z, hh) => {
+          const lateral = Math.min(1, Math.abs(x) / Math.max(1e-5, hh * 0.42));
+          const frontness = Math.max(0, Math.min(1, z / Math.max(1e-5, hh * 0.32)));
+          const temple = Math.exp(-Math.pow((lateral - 0.62) / 0.16, 2)) * frontness;
+          return hh * 0.045 + hh * 0.085 * temple;
+        })
+      : null;
     if (cap) {
       const capMat = new THREE.MeshStandardMaterial({
         color: new THREE.Color(p.hairColor).multiplyScalar(0.30),

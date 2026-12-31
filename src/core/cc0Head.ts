@@ -1365,7 +1365,7 @@ export function buildScalpShell(
   geom: THREE.BufferGeometry,
   L: Landmarks,
   thickness = 0.0035,
-  hairlineRaise = 0,
+  hairlineRaise: number | ((x: number, z: number, headH: number) => number) = 0,
 ): THREE.BufferGeometry | null {
   const pos = geom.getAttribute('position') as THREE.BufferAttribute;
   const nrm = geom.getAttribute('normal') as THREE.BufferAttribute | undefined;
@@ -1376,7 +1376,10 @@ export function buildScalpShell(
   // The shell is the dark mass behind the cards. It must stop above the card
   // roots, not at the anatomical hairline: a shell cut lower shows as a dark band
   // across the forehead that reads as a fringe whatever the cards do.
-  const hairlineAt = (x: number, z: number) => metrics.hairlineAt(x, z) + hairlineRaise;
+  const raiseAt = typeof hairlineRaise === 'function'
+    ? hairlineRaise
+    : (x: number, z: number, hh: number) => hairlineRaise * hh;
+  const hairlineAt = (x: number, z: number) => metrics.hairlineAt(x, z) + raiseAt(x, z, headH);
 
   const n = pos.count;
   const shellPos = new Float32Array(n * 3);
