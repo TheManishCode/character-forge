@@ -1,0 +1,289 @@
+import './styles.css';
+import * as THREE from 'three';
+import {
+  ANCESTRY_PRESETS, BUILD_PRESETS, CharacterParams, DEFAULT_PARAMS, HAIR_COLORS, MONK_TONES,
+  OUTFIT_PRESETS, applyPresets, normaliseParams,
+} from '../core/params';
+import { HAIR_STYLE_LABELS } from '../core/hair';
+import { CLIP_LIST, ClipName } from '../core/animations';
+import { BuiltCharacter, Quality, buildCharacter } from '../core/character';
+import { downloadBuffer, exportGLB } from '../core/export';
+import { Viewer } from './viewer';
+import { chips, colourRow, el, section, slider, swatches } from './ui';
+
+const viewport = document.getElementById('viewport')!;
+const railBody = document.getElementById('rail-body')!;
+const readout = {
+  verts: document.getElementById('stat-verts')!,
+  tris: document.getElementById('stat-tris')!,
+  time: document.getElementById('stat-time')!,
+};
+const nameEl = document.getElementById('character-name')!;
+const subEl = document.getElementById('character-sub')!;
+const downloadBtn = document.getElementById('download-glb') as HTMLButtonElement;
+const exportNote = document.getElementById('export-note')!;
+
+const viewer = new Viewer(viewport);
+
+let params: CharacterParams = loadFromHash() ?? { ...DEFAULT_PARAMS, outfit: { ...DEFAULT_PARAMS.outfit } };
+let built: BuiltCharacter | null = null;
+let buildTimer: number | null = null;
+let pendingQuality: Quality = 'final';
+let lastPreset = 'average';
+
+function rebuild(quality: Quality): void {
+  pendingQuality = quality;
+  if (buildTimer !== null) window.clearTimeout(buildTimer);
+  const delay = quality === 'draft' ? 90 : 0;
+  buildTimer = window.setTimeout(() => {
+    buildTimer = null;
+    const t0 = performance.now();
+    const next = buildCharacter(params, { quality });
+    built = next;
+    viewer.setCharacter(next, true);
+    readout.verts.textContent = `${next.stats.vertices.toLocaleString()} vertices`;
+    readout.tris.textContent = `${next.stats.triangles.toLocaleString()} triangles`;
+    readout.time.textContent = `${Math.round(performance.now() - t0)} ms build`;
+    document.body.dataset.building = 'false';
+    if (!viewer.activeClip()) viewer.playClip('idle');
+    saveToHash();
+  }, delay);
+  document.body.dataset.building = 'true';
+}
+
+function scheduleDraft(): void {
+  rebuild('draft');
+}
+
+function scheduleFinal(): void {
+  rebuild('final');
+}
+
+function patch(next: Partial<CharacterParams>, final = true): void {
+  params = normaliseParams({ ...params, ...next, outfit: { ...params.outfit, ...(next.outfit ?? {}) } });
+  if (final) scheduleFinal();
+  else scheduleDraft();
+  subEl.textContent = describe();
+}
+
+function describe(): string {
+  const tone = MONK_TONES[params.skinTone - 1];
+  return `${tone.name} · ${params.height.toFixed(2)} m · ${params.hairStyle.replace(/-/g, ' ')}`;
+}
+
+function loadFromHash(): CharacterParams | null {
+  const hash = window.location.hash.replace(/^#c=/, '');
+  if (!hash) return null;
+  try {
+    const json = JSON.parse(decodeURIComponent(escape(atob(hash))));
+    return normaliseParams({ ...DEFAULT_PARAMS, ...json, outfit: { ...DEFAULT_PARAMS.outfit, ...(json.outfit ?? {}) } });
+  } catch {
+    return null;
+  }
+}
+
+let saveTimer: number | null = null;
+function saveToHash(): void {
+  if (saveTimer !== null) window.clearTimeout(saveTimer);
+  saveTimer = window.setTimeout(() => {
+    const encoded = btoa(unescape(encodeURIComponent(JSON.stringify(params))));
+    history.replaceState(null, '', `#c=${encoded}`);
+  }, 400);
+}
+
+function pct(v: number): string {
+  return `${Math.round(v * 100)}%`;
+}
+
+function metres(v: number): string {
+  return `${v.toFixed(2)} m`;
+}
+
+// ---- Presets -------------------------------------------------------------
+
+{
+  const s = section('Presets', true);
+  s.body.append(el('div', { class: 'field-row' }, [el('label', {}, ['Ancestry and face'])]));
+  s.body.append(chips(ANCESTRY_PRESETS.map((p) => ({ id: p.id, label: p.label })), null, (id) => {
+    const preset = ANCESTRY_PRESETS.find((p) => p.id === id)!;
+    patch(preset.patch);
+  }));
+  s.body.append(el('div', { class: 'field-row' }, [el('label', {}, ['Build'])]));
+  s.body.append(chips(BUILD_PRESETS.map((p) => ({ id: p.id, label: p.label })), 'average', (id) => {
+    const preset = BUILD_PRESETS.find((p) => p.id === id)!;
+    lastPreset = preset.label.toLowerCase();
+    patch(preset.patch);
+  }));
+  s.body.append(el('div', { class: 'field-row' }, [el('label', {}, ['Outfit'])]));
+  s.body.append(chips(OUTFIT_PRESETS.map((p) => ({ id: p.id, label: p.label })), 'casual', (id) => {
+    const preset = OUTFIT_PRESETS.find((p) => p.id === id)!;
+    patch({ outfit: { ...preset.outfit } });
+  }));
+  railBody.append(s.el);
+}
+
+// ---- Body ----------------------------------------------------------------
+
+{
+  const s = section('Body', true);
+  s.body.append(slider({ label: 'Height', min: 1.45, max: 2.05, step: 0.01, value: params.height, format: metres, onInput: (v) => patch({ height: v }, false), onCommit: (v) => patch({ height: v }) }));
+  s.body.append(slider({ label: 'Sex', min: 0, max: 1, step: 0.05, value: params.sex, format: (v) => (v < 0.35 ? 'female' : v > 0.65 ? 'male' : 'androgynous'), onInput: (v) => patch({ sex: v }, false), onCommit: (v) => patch({ sex: v }) }));
+  s.body.append(slider({ label: 'Build', min: 0, max: 1, step: 0.02, value: params.build, format: pct, onInput: (v) => patch({ build: v }, false), onCommit: (v) => patch({ build: v }) }));
+  s.body.append(slider({ label: 'Muscle', min: 0, max: 1, step: 0.02, value: params.muscle, format: pct, onInput: (v) => patch({ muscle: v }, false), onCommit: (v) => patch({ muscle: v }) }));
+  s.body.append(slider({ label: 'Shoulder width', min: 0, max: 1, step: 0.02, value: params.shoulderWidth, format: pct, onInput: (v) => patch({ shoulderWidth: v }, false), onCommit: (v) => patch({ shoulderWidth: v }) }));
+  s.body.append(slider({ label: 'Hip width', min: 0, max: 1, step: 0.02, value: params.hipWidth, format: pct, onInput: (v) => patch({ hipWidth: v }, false), onCommit: (v) => patch({ hipWidth: v }) }));
+  s.body.append(slider({ label: 'Limb length', min: 0.9, max: 1.1, step: 0.01, value: params.limbLength, format: pct, onInput: (v) => patch({ limbLength: v }, false), onCommit: (v) => patch({ limbLength: v }) }));
+  s.body.append(slider({ label: 'Torso length', min: 0.92, max: 1.08, step: 0.01, value: params.torsoLength, format: pct, onInput: (v) => patch({ torsoLength: v }, false), onCommit: (v) => patch({ torsoLength: v }) }));
+  s.body.append(slider({ label: 'Head size', min: 0.9, max: 1.12, step: 0.01, value: params.headScale, format: pct, onInput: (v) => patch({ headScale: v }, false), onCommit: (v) => patch({ headScale: v }) }));
+  railBody.append(s.el);
+}
+
+// ---- Face ----------------------------------------------------------------
+
+{
+  const s = section('Face', false);
+  const faceSliders: { key: keyof CharacterParams; label: string }[] = [
+    { key: 'faceWidth', label: 'Face width' },
+    { key: 'jawWidth', label: 'Jaw width' },
+    { key: 'chinLength', label: 'Chin' },
+    { key: 'cheekbone', label: 'Cheekbones' },
+    { key: 'browRidge', label: 'Brow ridge' },
+    { key: 'noseWidth', label: 'Nose width' },
+    { key: 'noseBridge', label: 'Nose bridge' },
+    { key: 'noseLength', label: 'Nose length' },
+    { key: 'lipFullness', label: 'Lips' },
+    { key: 'eyeSize', label: 'Eye size' },
+    { key: 'eyeSpacing', label: 'Eye spacing' },
+    { key: 'eyeTilt', label: 'Eye tilt' },
+    { key: 'earSize', label: 'Ears' },
+    { key: 'facialHair', label: 'Facial hair' },
+  ];
+  for (const f of faceSliders) {
+    s.body.append(slider({
+      label: f.label, min: 0, max: 1, step: 0.02, value: params[f.key] as number, format: pct,
+      onInput: (v) => patch({ [f.key]: v } as Partial<CharacterParams>, false),
+      onCommit: (v) => patch({ [f.key]: v } as Partial<CharacterParams>),
+    }));
+  }
+  railBody.append(s.el);
+}
+
+// ---- Skin ----------------------------------------------------------------
+
+{
+  const s = section('Skin', true);
+  s.body.append(el('div', { class: 'field-row' }, [el('label', {}, ['Monk Skin Tone Scale'])]));
+  s.body.append(swatches(MONK_TONES.map((t) => ({ hex: t.hex, name: t.name })), MONK_TONES[params.skinTone - 1].hex, (hex) => {
+    const tone = MONK_TONES.find((t) => t.hex === hex)!;
+    patch({ skinTone: tone.step });
+  }));
+  railBody.append(s.el);
+}
+
+// ---- Hair ----------------------------------------------------------------
+
+{
+  const s = section('Hair', true);
+  s.body.append(chips(HAIR_STYLE_LABELS.map((h) => ({ id: h.id, label: h.label })), params.hairStyle, (id) => {
+    patch({ hairStyle: id as CharacterParams['hairStyle'] });
+  }));
+  s.body.append(el('div', { class: 'field-row' }, [el('label', {}, ['Colour'])]));
+  s.body.append(swatches(HAIR_COLORS, params.hairColor, (hex) => patch({ hairColor: hex })));
+  railBody.append(s.el);
+}
+
+// ---- Clothing ------------------------------------------------------------
+
+{
+  const s = section('Clothing', true);
+  const rows: { key: 'top' | 'outer' | 'bottom' | 'shoes'; label: string; options: { id: string; label: string }[] }[] = [
+    { key: 'top', label: 'Top', options: [{ id: 'none', label: 'None' }, { id: 'tshirt', label: 'T-shirt' }, { id: 'shirt', label: 'Shirt' }, { id: 'tank', label: 'Tank' }, { id: 'hoodie', label: 'Hoodie' }] },
+    { key: 'outer', label: 'Outer layer', options: [{ id: 'none', label: 'None' }, { id: 'jacket', label: 'Jacket' }, { id: 'blazer', label: 'Blazer' }] },
+    { key: 'bottom', label: 'Bottom', options: [{ id: 'none', label: 'None' }, { id: 'trousers', label: 'Trousers' }, { id: 'shorts', label: 'Shorts' }, { id: 'skirt', label: 'Skirt' }] },
+    { key: 'shoes', label: 'Shoes', options: [{ id: 'none', label: 'None' }, { id: 'sneakers', label: 'Sneakers' }, { id: 'boots', label: 'Boots' }] },
+  ];
+  for (const row of rows) {
+    s.body.append(el('div', { class: 'field-row' }, [el('label', {}, [row.label])]));
+    s.body.append(chips(row.options, params.outfit[row.key], (id) => {
+      patch({ outfit: { ...params.outfit, [row.key]: id } as CharacterParams['outfit'] });
+    }));
+  }
+  s.body.append(colourRow('Top colour', params.outfit.topColor, (hex) => patch({ outfit: { ...params.outfit, topColor: hex } }, false)));
+  s.body.append(colourRow('Outer colour', params.outfit.outerColor, (hex) => patch({ outfit: { ...params.outfit, outerColor: hex } }, false)));
+  s.body.append(colourRow('Bottom colour', params.outfit.bottomColor, (hex) => patch({ outfit: { ...params.outfit, bottomColor: hex } }, false)));
+  s.body.append(colourRow('Shoe colour', params.outfit.shoesColor, (hex) => patch({ outfit: { ...params.outfit, shoesColor: hex } }, false)));
+  railBody.append(s.el);
+}
+
+// ---- Animation -----------------------------------------------------------
+
+{
+  const s = section('Animation', true);
+  s.body.append(chips(CLIP_LIST.map((c) => ({ id: c.id, label: c.label })), 'idle', (id) => {
+    viewer.playClip(id as ClipName);
+  }));
+  railBody.append(s.el);
+}
+
+// ---- View ----------------------------------------------------------------
+
+{
+  const s = section('View', false);
+  s.body.append(chips([
+    { id: 'front', label: 'Front' },
+    { id: 'three-quarter', label: 'Three quarter' },
+    { id: 'side', label: 'Side' },
+    { id: 'back', label: 'Back' },
+  ], 'three-quarter', (id) => viewer.setView(id as 'front')));
+  railBody.append(s.el);
+}
+
+// ---- Export --------------------------------------------------------------
+
+downloadBtn.addEventListener('click', async () => {
+  if (!built) return;
+  downloadBtn.disabled = true;
+  exportNote.textContent = 'Packaging GLB…';
+  try {
+    const result = await exportGLB(built.root, `character-${Math.round(params.height * 100)}cm.glb`);
+    downloadBuffer(result.buffer, result.filename);
+    exportNote.textContent = `GLB written, ${(result.bytes / 1024 / 1024).toFixed(2)} MB, skeleton and skin weights included.`;
+  } catch (error) {
+    exportNote.textContent = `Export failed: ${(error as Error).message}`;
+  } finally {
+    downloadBtn.disabled = false;
+  }
+});
+
+const panelToggle = document.getElementById('panel-toggle')!;
+panelToggle.addEventListener('click', () => {
+  const rail = document.getElementById('rail')!;
+  const collapsed = rail.classList.toggle('collapsed');
+  panelToggle.setAttribute('aria-expanded', String(!collapsed));
+  if (collapsed) railBody.style.display = 'none';
+  else railBody.style.display = '';
+});
+
+// Keep the build cheap while the tab is hidden.
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) viewer.stopClip();
+  else if (built) viewer.playClip('idle');
+});
+
+nameEl.textContent = 'Character';
+subEl.textContent = describe();
+rebuild('final');
+
+/**
+ * A tiny scripting surface. Used by the screenshot script and handy in the
+ * console; it changes nothing the UI cannot do.
+ */
+(window as unknown as Record<string, unknown>).characterForge = {
+  get params() { return params; },
+  set(next: Partial<CharacterParams>) { patch(next); },
+  build(quality: Quality = 'final') { rebuild(quality); return built?.stats; },
+  view(angle: 'front' | 'three-quarter' | 'side' | 'back') { viewer.setView(angle); },
+  clip(name: ClipName) { viewer.playClip(name); },
+  stats() { return built?.stats; },
+  THREE,
+};

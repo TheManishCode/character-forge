@@ -1,0 +1,171 @@
+/**
+ * The demo viewport: a small studio, not a game engine. Three lights, a shadow
+ * catcher and an environment map, so the skin's specular reads correctly.
+ */
+
+import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import type { BuiltCharacter } from '../core/character';
+import type { ClipName } from '../core/animations';
+
+export class Viewer {
+  readonly renderer: THREE.WebGLRenderer;
+  readonly scene: THREE.Scene;
+  readonly camera: THREE.PerspectiveCamera;
+  readonly controls: OrbitControls;
+  private mixer: THREE.AnimationMixer | null = null;
+  private actions = new Map<ClipName, THREE.AnimationAction>();
+  private current: BuiltCharacter | null = null;
+  private active: ClipName | null = null;
+  private clock = new THREE.Clock();
+  private container: HTMLElement;
+  private observer: ResizeObserver;
+
+  constructor(container: HTMLElement) {
+    this.container = container;
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setSize(container.clientWidth, container.clientHeight);
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.05;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    container.appendChild(this.renderer.domElement);
+
+    this.scene = new THREE.Scene();
+
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    this.scene.environmentIntensity = 0.45;
+
+    this.camera = new THREE.PerspectiveCamera(34, container.clientWidth / container.clientHeight, 0.05, 60);
+    this.camera.position.set(1.35, 1.5, 2.9);
+
+    this.controls = new OrbitControls(this.camera, this.renderer.domElement);
+    this.controls.enableDamping = true;
+    this.controls.dampingFactor = 0.06;
+    this.controls.minDistance = 0.8;
+    this.controls.maxDistance = 7;
+    this.controls.maxPolarAngle = Math.PI * 0.52;
+    this.controls.target.set(0, 1.0, 0);
+
+    const hemi = new THREE.HemisphereLight(0xbcd0e0, 0x1a1a18, 0.55);
+    this.scene.add(hemi);
+
+    const key = new THREE.DirectionalLight(0xfff1dd, 3.1);
+    key.position.set(2.4, 3.6, 2.6);
+    key.castShadow = true;
+    key.shadow.mapSize.set(2048, 2048);
+    key.shadow.camera.near = 0.5;
+    key.shadow.camera.far = 12;
+    key.shadow.camera.left = -1.6;
+    key.shadow.camera.right = 1.6;
+    key.shadow.camera.top = 2.6;
+    key.shadow.camera.bottom = -0.4;
+    key.shadow.bias = -0.0009;
+    key.shadow.normalBias = 0.012;
+    key.shadow.radius = 3;
+    this.scene.add(key);
+
+    const fill = new THREE.DirectionalLight(0xcfe0f0, 0.85);
+    fill.position.set(-2.8, 1.8, 1.6);
+    this.scene.add(fill);
+
+    const rim = new THREE.DirectionalLight(0xffe8c8, 1.5);
+    rim.position.set(-0.8, 2.4, -3.2);
+    this.scene.add(rim);
+
+    const floor = new THREE.Mesh(
+      new THREE.CircleGeometry(7, 64).rotateX(-Math.PI / 2),
+      new THREE.ShadowMaterial({ color: 0x000000, opacity: 0.42 }),
+    );
+    floor.receiveShadow = true;
+    floor.position.y = 0.001;
+    this.scene.add(floor);
+
+    this.observer = new ResizeObserver(() => this.resize());
+    this.observer.observe(container);
+    this.renderer.setAnimationLoop(() => this.tick());
+  }
+
+  private resize(): void {
+    const w = this.container.clientWidth;
+    const h = this.container.clientHeight;
+    if (w === 0 || h === 0) return;
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+    this.renderer.setSize(w, h);
+  }
+
+  private tick(): void {
+    const dt = this.clock.getDelta();
+    if (this.mixer) this.mixer.update(dt);
+    this.controls.update();
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  setCharacter(built: BuiltCharacter, keepCamera = true): void {
+    if (this.current) {
+      this.scene.remove(this.current.root);
+      this.current.dispose();
+    }
+    this.current = built;
+    this.scene.add(built.root);
+    this.mixer = new THREE.AnimationMixer(built.root);
+    this.actions.clear();
+    for (const [name, clip] of Object.entries(built.clips)) {
+      this.actions.set(name as ClipName, this.mixer.clipAction(clip));
+    }
+    const height = built.params.height;
+    if (!keepCamera) {
+      this.camera.position.set(height * 0.8, height * 0.95, height * 1.85);
+    }
+    this.controls.target.set(0, height * 0.55, 0);
+    this.controls.update();
+    if (this.active) this.playClip(this.active);
+  }
+
+  playClip(name: ClipName): void {
+    if (!this.mixer) return;
+    const action = this.actions.get(name);
+    if (!action) return;
+    for (const [key, other] of this.actions) {
+      if (key !== name && other.isRunning()) other.fadeOut(0.18);
+    }
+    const loop = name === 'idle' || name === 'walk' || name === 'run';
+    action.reset();
+    action.setLoop(loop ? THREE.LoopRepeat : THREE.LoopOnce, loop ? Infinity : 1);
+    action.clampWhenFinished = !loop;
+    action.fadeIn(0.18).play();
+    this.active = name;
+  }
+
+  activeClip(): ClipName | null {
+    return this.active;
+  }
+
+  stopClip(): void {
+    if (!this.mixer) return;
+    this.mixer.stopAllAction();
+    this.active = null;
+    this.mixer.setTime(0);
+  }
+
+  /** A still frame at a fixed angle, used by the README screenshots. */
+  setView(angle: 'front' | 'three-quarter' | 'side' | 'back'): void {
+    const h = this.current?.params.height ?? 1.75;
+    const r = h * 1.9;
+    const target = new THREE.Vector3(0, h * 0.55, 0);
+    const positions: Record<typeof angle, [number, number, number]> = {
+      front: [0, h * 0.62, r],
+      'three-quarter': [r * 0.62, h * 0.7, r * 0.78],
+      side: [r, h * 0.62, 0.02],
+      back: [0, h * 0.62, -r],
+    };
+    this.camera.position.set(...positions[angle]);
+    this.controls.target.copy(target);
+    this.controls.update();
+  }
+}

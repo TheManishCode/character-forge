@@ -1,0 +1,290 @@
+/**
+ * Assembly. One call turns a parameter object into a rigged, skinned, clothed
+ * character with animation clips ready to play.
+ */
+
+import * as THREE from 'three';
+import { SDFField, Vec3, polygonize } from './sdf';
+import { CharacterParams, normaliseParams, skinToneHex } from './params';
+import { Landmarks, bodyBlobs, bodyBounds, computeLandmarks } from './anatomy';
+import { HeadGeometry, buildHead } from './head';
+import { buildFoot, buildHand } from './limbs';
+import { garmentField, garmentSpecs } from './garments';
+import { buildHair } from './hair';
+import { JOINT_ORDER, Rig, buildRig, computeSkin } from './skeleton';
+import { ClipName, createClips } from './animations';
+import {
+  eyeMaterial, fabricMaterial, hairCapMaterial, hairCardMaterial,
+  skinMaterial, strandAlphaTexture,
+} from './materials';
+
+export type Quality = 'draft' | 'final';
+
+const RES: Record<Quality, { body: number; head: number; hand: number; garment: number; hair: number }> = {
+  draft: { body: 100, head: 96, hand: 52, garment: 74, hair: 64 },
+  final: { body: 160, head: 132, hand: 76, garment: 108, hair: 96 },
+};
+
+export interface BuiltCharacter {
+  root: THREE.Group;
+  rig: Rig;
+  skeleton: THREE.Skeleton;
+  meshes: THREE.Mesh[];
+  landmarks: Landmarks;
+  params: CharacterParams;
+  clips: Record<ClipName, THREE.AnimationClip>;
+  stats: { vertices: number; triangles: number; ms: number };
+  dispose(): void;
+}
+
+export interface BuildOptions {
+  quality?: Quality;
+  /** Reuse the rig and landmarks from a previous build of the same parameters. */
+  reuse?: Pick<BuiltCharacter, 'rig' | 'landmarks'> | null;
+}
+
+function geometryFromField(field: SDFField, smooth = 2): THREE.BufferGeometry {
+  const mesh = polygonize(field, smooth);
+  const geom = new THREE.BufferGeometry();
+  geom.setAttribute('position', new THREE.BufferAttribute(mesh.positions, 3));
+  geom.setAttribute('normal', new THREE.BufferAttribute(mesh.normals, 3));
+  geom.setIndex(new THREE.BufferAttribute(mesh.indices, 1));
+  return geom;
+}
+
+export function buildCharacter(input: CharacterParams, options: BuildOptions = {}): BuiltCharacter {
+  const t0 = performance.now();
+  const p = normaliseParams(input);
+  const quality = options.quality ?? 'final';
+  const res = RES[quality];
+  const L = options.reuse?.landmarks ?? computeLandmarks(p);
+  const rig = options.reuse?.rig ?? buildRig(L);
+
+  const root = new THREE.Group();
+  root.name = 'character';
+  root.add(rig.root);
+  rig.root.updateMatrixWorld(true);
+
+  const bones = JOINT_ORDER.map((n) => rig.bones[n]);
+  const boneIndexOf = (name: (typeof JOINT_ORDER)[number]) => JOINT_ORDER.indexOf(name);
+  const skeleton = new THREE.Skeleton(bones);
+  const disposables: (THREE.BufferGeometry | THREE.Material | THREE.Texture)[] = [];
+  const meshes: THREE.Mesh[] = [];
+
+  const skinHex = skinToneHex(p.skinTone);
+
+  const addSkinned = (
+    geom: THREE.BufferGeometry,
+    material: THREE.Material,
+    name: string,
+    rigidBone?: (typeof JOINT_ORDER)[number],
+  ): THREE.SkinnedMesh => {
+    const count = geom.getAttribute('position').count;
+    if (rigidBone) {
+      const bi = boneIndexOf(rigidBone);
+      const idx = new Float32Array(count * 4);
+      const wgt = new Float32Array(count * 4);
+      for (let i = 0; i < count; i++) {
+        idx[i * 4] = bi;
+        wgt[i * 4] = 1;
+      }
+      geom.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(idx, 4));
+      geom.setAttribute('skinWeight', new THREE.Float32BufferAttribute(wgt, 4));
+    } else {
+      const { skinIndices, skinWeights } = computeSkin(geom, rig, boneIndexOf);
+      geom.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(skinIndices, 4));
+      geom.setAttribute('skinWeight', new THREE.Float32BufferAttribute(skinWeights, 4));
+    }
+    const mesh = new THREE.SkinnedMesh(geom, material);
+    mesh.name = name;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    mesh.frustumCulled = false;
+    mesh.bind(skeleton);
+    root.add(mesh);
+    meshes.push(mesh);
+    disposables.push(geom, material);
+    return mesh;
+  };
+
+  // Body.
+  const bounds = bodyBounds(p, L);
+  const bodyField = new SDFField(bounds.min, bounds.max, res.body);
+  for (const blob of bodyBlobs(p, L)) bodyField.add(blob);
+  const bodyGeom = geometryFromField(bodyField, 2);
+  const skinMat = skinMaterial(skinHex);
+  addSkinned(bodyGeom, skinMat, 'body');
+
+  // Head.
+  const head = buildHead(p, L);
+  const headField = new SDFField(head.bounds.min, head.bounds.max, res.head);
+  for (const blob of head.blobs) headField.add(blob);
+  const headGeom = geometryFromField(headField, 1);
+  const headMat = skinMaterial(skinHex, true);
+  applyFaceShading(headGeom, head, p);
+  addSkinned(headGeom, headMat, 'head');
+
+  // Hands.
+  for (const side of [-1, 1] as const) {
+    const hand = buildHand(p, L, side);
+    const field = new SDFField(hand.bounds.min, hand.bounds.max, res.hand);
+    for (const blob of hand.blobs) field.add(blob);
+    const geom = geometryFromField(field, 1);
+    addSkinned(geom, skinMaterial(skinHex), side < 0 ? 'hand-left' : 'hand-right');
+  }
+
+  // Feet, unless shoes hide them.
+  if (p.outfit.shoes === 'none') {
+    for (const side of [-1, 1] as const) {
+      const foot = buildFoot(p, L, side);
+      const field = new SDFField(foot.bounds.min, foot.bounds.max, res.hand);
+      for (const blob of foot.blobs) field.add(blob);
+      const geom = geometryFromField(field, 1);
+      addSkinned(geom, skinMaterial(skinHex), side < 0 ? 'foot-left' : 'foot-right');
+    }
+  }
+
+  // Clothing.
+  for (const spec of garmentSpecs(p)) {
+    const { field } = garmentField(p, L, spec, res.garment);
+    const geom = geometryFromField(field, 1);
+    if (geom.getAttribute('position').count === 0) {
+      geom.dispose();
+      continue;
+    }
+    addSkinned(geom, fabricMaterial(spec.color), `garment-${spec.slot}-${spec.id}`);
+  }
+
+  // Hair.
+  const hair = buildHair(p, L, head, res.hair);
+  if (hair.cap) {
+    const geom = geometryFromField(hair.cap.field, 1);
+    if (geom.getAttribute('position').count > 0) {
+      addSkinned(geom, hairCapMaterial(hair.color), 'hair-cap', 'Head');
+    } else {
+      geom.dispose();
+    }
+  }
+  if (hair.cards) {
+    const geom = new THREE.BufferGeometry();
+    geom.setAttribute('position', new THREE.BufferAttribute(hair.cards.positions, 3));
+    geom.setAttribute('normal', new THREE.BufferAttribute(hair.cards.normals, 3));
+    geom.setAttribute('uv', new THREE.BufferAttribute(hair.cards.uvs, 2));
+    geom.setAttribute('color', new THREE.BufferAttribute(hair.cards.colors, 3));
+    geom.setIndex(new THREE.BufferAttribute(hair.cards.indices, 1));
+    const alpha = strandAlphaTexture();
+    disposables.push(alpha);
+    addSkinned(geom, hairCardMaterial(alpha), 'hair-cards', 'Head');
+  }
+
+  // Eyes.
+  const eyeMat = eyeMaterial(irisFor(p));
+  disposables.push(eyeMat);
+  const headBone = rig.bones.Head;
+  for (const eye of head.eyes) {
+    const geom = new THREE.SphereGeometry(eye.radius, 24, 18);
+    const mesh = new THREE.Mesh(geom, eyeMat);
+    const world = headBone.getWorldPosition(new THREE.Vector3());
+    mesh.position.set(eye.centre[0] - world.x, eye.centre[1] - world.y, eye.centre[2] - world.z);
+    mesh.name = eye.side < 0 ? 'eye-left' : 'eye-right';
+    mesh.scale.set(1, 1, 0.92);
+    headBone.add(mesh);
+    meshes.push(mesh);
+    disposables.push(geom);
+  }
+
+  let vertices = 0;
+  let triangles = 0;
+  for (const m of meshes) {
+    const g = (m as THREE.Mesh).geometry as THREE.BufferGeometry;
+    vertices += g.getAttribute('position')?.count ?? 0;
+    triangles += g.index ? g.index.count / 3 : 0;
+  }
+
+  const clips = createClips(L.joints.Hips[1]);
+
+  return {
+    root,
+    rig,
+    skeleton,
+    meshes,
+    landmarks: L,
+    params: p,
+    clips,
+    stats: { vertices, triangles: Math.round(triangles), ms: Math.round(performance.now() - t0) },
+    dispose() {
+      for (const d of disposables) d.dispose();
+      root.traverse((o) => {
+        const mesh = o as THREE.Mesh;
+        if (mesh.geometry) mesh.geometry.dispose();
+      });
+    },
+  };
+}
+
+function irisFor(p: CharacterParams): string {
+  if (p.skinTone >= 7) return '#3b2a1c';
+  if (p.skinTone >= 5) return '#4a3520';
+  return '#5a4535';
+}
+
+/**
+ * Vertex tinting for the parts of a face that are colour, not shape: lips,
+ * brows and stubble. Cheaper and more robust than separate decal meshes, and it
+ * survives any head shape because it is driven by the same landmarks.
+ */
+function applyFaceShading(geom: THREE.BufferGeometry, head: HeadGeometry, p: CharacterParams): void {
+  const pos = geom.getAttribute('position') as THREE.BufferAttribute;
+  const count = pos.count;
+  const colors = new Float32Array(count * 3).fill(1);
+  const { chin, jawHalf, mouth } = head.beard;
+  const hh = Math.abs(head.bounds.max[1] - head.bounds.min[1]);
+
+  for (let i = 0; i < count; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    let r = 1, g = 1, b = 1;
+
+    // Lips: near the mouth point and in front of the face plane.
+    const dl = Math.hypot((x - mouth[0]) / 1.9, (y - mouth[1]) * 1.35, (z - mouth[2]) / 1.4);
+    const lipMask = Math.max(0, 1 - dl / (jawHalf * 0.55));
+    if (lipMask > 0 && z > mouth[2] - hh * 0.06) {
+      const k = Math.min(1, lipMask * 1.6);
+      r = 1 - 0.06 * k;
+      g = 1 - 0.30 * k;
+      b = 1 - 0.30 * k;
+    }
+
+    // Brows: a band above each eye.
+    for (const eye of head.eyes) {
+      const dx = (x - eye.centre[0]) / (jawHalf * 0.85);
+      const dy = (y - (eye.centre[1] + hh * 0.055)) / (hh * 0.035);
+      const d = Math.hypot(dx, dy);
+      const mask = Math.max(0, 1 - d);
+      if (mask > 0) {
+        const k = Math.min(1, mask * 1.5) * 0.85;
+        r *= 1 - 0.72 * k;
+        g *= 1 - 0.74 * k;
+        b *= 1 - 0.74 * k;
+      }
+    }
+
+    // Stubble and beard: below the mouth, inside the jaw, front half.
+    if (p.facialHair > 0.02) {
+      const below = y < mouth[1] - hh * 0.01;
+      const inJaw = Math.abs(x) < jawHalf * 1.05;
+      const front = z > chin[2] - hh * 0.16;
+      if (below && inJaw && front) {
+        const edge = Math.min(1, (mouth[1] - y) / (hh * 0.06));
+        const k = Math.min(1, edge) * p.facialHair * 0.75;
+        r *= 1 - 0.55 * k;
+        g *= 1 - 0.58 * k;
+        b *= 1 - 0.58 * k;
+      }
+    }
+
+    colors[i * 3] = r;
+    colors[i * 3 + 1] = g;
+    colors[i * 3 + 2] = b;
+  }
+  geom.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+}
