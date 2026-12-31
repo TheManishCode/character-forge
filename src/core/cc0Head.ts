@@ -650,7 +650,7 @@ export function buildScalpShell(geom: THREE.BufferGeometry, L: Landmarks, thickn
     if (cy < chinY + headH * 0.66) continue;
     // Leave the forehead and face clear: in front of the brow line the shell
     // would read as a wig glued to the skin.
-    if (cz > frontZ - headH * 0.06 && cy < chinY + headH * 0.9) continue;
+    if (cz > frontZ - headH * 0.12 && cy < chinY + headH * 1.02) continue;
     tris.push(push(i0), push(i1), push(i2));
   }
   if (tris.length === 0) return null;
