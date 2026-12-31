@@ -188,8 +188,12 @@ export function eyeApertures(pos: Float32Array | number[], L: Landmarks): EyeApe
   // The opening is matched to the ball rather than the ball to the opening: the
   // seating below solves for the ball's cross-section at the skin, which only
   // has an answer while the opening is narrower than the ball.
-  const halfWidth = radius * 0.98;
-  const halfHeight = 0.0052 * headScaleRel;
+  // The opening sits inside the ball's silhouette, not on it. At 0.98 of the
+  // radius the corners of the eye fall where the sphere has already turned
+  // away, so the sclera reads as white crescents around a small iris however
+  // large the iris is drawn. 0.85 keeps the visible surface facing the camera.
+  const halfWidth = radius * 0.85;
+  const halfHeight = 0.0046 * headScaleRel;
   const squash = 0.72;
   return ([-1, 1] as const).map((side) => {
     const zs: number[] = [];
