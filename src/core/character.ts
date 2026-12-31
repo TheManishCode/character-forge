@@ -176,7 +176,7 @@ export function buildCharacter(input: CharacterParams, options: BuildOptions = {
   // Hair.
   const hair = buildHair(p, L, head, res.hair);
   if (options.cc0Head && p.hairStyle !== 'bald') {
-    const shell = buildCc0HairShell(cc0Ref!, cc0ShellThickness(p.hairStyle));
+    const shell = buildCc0HairShell(cc0Ref!, 0.014);
     if (shell) addSkinned(shell, hairCapMaterial(p.hairColor), 'hair-shell', 'Head');
   }
   if (hair.cap && !options.cc0Head) {
