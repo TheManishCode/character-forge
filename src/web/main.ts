@@ -57,6 +57,25 @@ let lastQuality: Quality | null = null;
  *  have, the first build is the raw base and a second build follows, which is
  *  what put two different meshes on one screen. */
 let shapedOnce = false;
+/**
+ * One reshape per macrodetail blend, no matter how many callers ask at once.
+ *
+ * shapedBase only writes its cache at the end, so calling it from every rebuild
+ * started a fresh download of the same target set each time, and the page sat in
+ * "started" with dozens of parallel fetches while builds ran on whatever base was
+ * current. Same key means same promise.
+ */
+const shapedInFlight = new Map<string, Promise<void>>();
+function ensureShaped(p: CharacterParams): Promise<void> {
+  const key = JSON.stringify(axesFor(p));
+  if (shapedCache.has(key)) return Promise.resolve();
+  let running = shapedInFlight.get(key);
+  if (!running) {
+    running = shapedBase(p).finally(() => shapedInFlight.delete(key));
+    shapedInFlight.set(key, running);
+  }
+  return running;
+}
 // The CC0 head base loads once, then every rebuild uses it.
 let cc0Head: ParsedObj | null = null;
 // MakeHuman's CC0 skin weights, loaded beside the base mesh.
@@ -379,10 +398,7 @@ function rebuild(quality: Quality): void {
   }, delay);
   // Keep the base in step with the shape parameters; the shaped base is cached
   // per blend, so this is a no-op until the parameters actually change.
-  // Keep the base in step with the shape parameters on every rebuild, not just
-  // the first one. shapedBase caches per macrodetail blend, so a repeat is a
-  // lookup, and a character change is a real reshape.
-  void shapedBase(params);
+  if (!shapedOnce) void shapedBase(params);
   document.body.dataset.building = 'true';
 }
 
@@ -396,6 +412,9 @@ function scheduleFinal(): void {
 
 function patch(next: Partial<CharacterParams>, final = true): void {
   params = normaliseParams({ ...params, ...next, outfit: { ...params.outfit, ...(next.outfit ?? {}) } });
+  // The macrodetail blend depends on ancestry, sex, build and muscle, so the
+  // base has to follow the sliders, not just the first load. Cached per blend.
+  void ensureShaped(params);
   if (final) scheduleFinal();
   else scheduleDraft();
   subEl.textContent = describe();
@@ -421,7 +440,7 @@ async function useCharacter(id: string, reshape = true): Promise<string> {
   if (!found) return 'no character';
   activeCharacter = found.id;
   params = normaliseParams({ ...found.params, outfit: { ...found.params.outfit } });
-  if (reshape) await shapedBase(params);
+  if (reshape) await ensureShaped(params);
   rebuild('final');
   subEl.textContent = describe();
   nameEl.textContent = found.name;
