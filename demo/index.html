@@ -137,6 +137,11 @@ Promise.all([
   const spot = axis.clone().addScaledVector(perp, cl.dir[0]).addScaledVector(upv, cl.dir[1]).normalize();
   const c0 = M.eye.base[0], c1 = M.eye.base[1];
   const d = new THREE.Vector3();
+  // The atlas is mapped fisheye-style around the gaze axis: the texture's centre
+  // is the pupil, its radius is the angle away from the pupil. One generated
+  // image then covers iris and sclera with no seam, no pole in the iris and no
+  // unwrap to maintain. The radial curve here must match tex.py.
+  const uv = new Float32Array(en * 2);
   for (let i = 0; i < en; i++) {
     const e = eyeBase[i * 3] < 0 ? 0 : 1;
     eyeSide[i] = e;
@@ -144,7 +149,19 @@ Promise.all([
     d.set(eyeBase[i * 3] - b.cx, eyeBase[i * 3 + 1] - b.cy, eyeBase[i * 3 + 2] - b.cz).normalize();
     const ang = Math.acos(Math.min(1, Math.max(-1, d.dot(spot))));
     eyeSpec[i] = Math.exp(-0.5 * Math.pow(ang / cl.sigma, 2)) * cl.gain;
+    const aAng = Math.acos(Math.min(1, Math.max(-1, d.dot(axis))));
+    const az = Math.atan2(d.dot(upv), d.dot(perp));
+    const rad = 0.5 * Math.pow(aAng / Math.PI, 0.45);
+    uv[i * 2] = 0.5 + rad * Math.cos(az);
+    uv[i * 2 + 1] = 0.5 + rad * Math.sin(az);
   }
+  eyeGeo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  const eyeTex = new THREE.TextureLoader().load('eye-atlas.png');
+  eyeTex.colorSpace = THREE.SRGBColorSpace;
+  eyeTex.anisotropy = 8;
+  eyeMesh.material.map = eyeTex;
+  eyeMesh.material.roughness = 0.22;
+  eyeMesh.material.needsUpdate = true;
 
   scene.add(gltf.scene);
   camera.position.set(0, 166, 62);
@@ -410,9 +427,13 @@ function apply() {
       sh = sh * (1 - limbusM) + 0.85 * limbusM;
       sh = sh * (1 - pupilM) + pupilM;
       const sp = eyeSpec[i];
-      ec[j] = Math.min(1, r * sh + sp);
-      ec[j + 1] = Math.min(1, g * sh + sp);
-      ec[j + 2] = Math.min(1, bl * sh + sp);
+      // a wet rim at the globe's silhouette: real eyes glisten at the edge
+      const nn = eyeGeo.attributes.normal.array;
+      const nz = Math.abs(nn[j + 2]);
+      const wet = 0.13 * Math.pow(1 - nz, 6);
+      ec[j] = Math.min(1, r * sh + sp + wet);
+      ec[j + 1] = Math.min(1, g * sh + sp + wet);
+      ec[j + 2] = Math.min(1, bl * sh + sp + wet);
     }
     eyeGeo.attributes.position.needsUpdate = true;
     eyeGeo.attributes.color.needsUpdate = true;

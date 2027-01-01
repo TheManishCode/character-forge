@@ -1,7 +1,7 @@
 {
  "version": 2,
  "head": {
-  "vertices": 82246,
+  "vertices": 84934,
   "pivot_y": 132.0,
   "preset_scale": 0.001,
   "age_scale": 0.001
@@ -198,9 +198,9 @@
  "eye": {
   "class_scale": 1.2,
   "sclera": [
-   0.8,
-   0.77,
-   0.72
+   0.74,
+   0.71,
+   0.66
   ],
   "pupil": [
    0.012,
@@ -221,7 +221,7 @@
    "gain": 0.9
   },
   "gaze_up": 4.0,
-  "iris_angle": 0.5,
+  "iris_angle": 0.565,
   "pupil_angle": 0.155,
   "base": [
    {
