@@ -76,9 +76,9 @@ const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 500);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true; controls.target.set(0,161,0);
 
-scene.add(new THREE.HemisphereLight(0xdfe6ff, 0x2a2320, 1.15));
+scene.add(new THREE.HemisphereLight(0xf2ede8, 0x2a2320, 1.05));
 const key = new THREE.DirectionalLight(0xfff4e8, 2.1); key.position.set(-60,140,120); scene.add(key);
-const fill = new THREE.DirectionalLight(0xbcd0ff, 0.7); fill.position.set(110,40,70); scene.add(fill);
+const fill = new THREE.DirectionalLight(0xdcd8d2, 0.55); fill.position.set(110,40,70); scene.add(fill);
 const rim = new THREE.DirectionalLight(0xffffff, 0.5); rim.position.set(20,-40,-90); scene.add(rim);
 
 let headGeo, eyeGeo, headMesh, eyeMesh, base, eyeBase, W, presets, preset = -1;
@@ -117,8 +117,11 @@ Promise.all([
   if (W.length !== n*5) throw new Error('weight count mismatch: '+W.length+' vs '+(n*5));
   presets = new Float32Array(pbuf);
   if (presets.length !== 6*n*3) throw new Error('preset count mismatch');
-  headMesh.material.vertexColors = true; headMesh.material.metalness = 0; headMesh.material.roughness = 0.86;
-  if (eyeMesh) { eyeMesh.material.vertexColors = true; eyeMesh.material.metalness = 0; eyeMesh.material.roughness = 0.15; }
+  headMesh.material.vertexColors = true; headMesh.material.metalness = 0; headMesh.material.roughness = 0.95; headMesh.material.envMapIntensity = 0.25;
+  if (eyeMesh) { eyeMesh.material.vertexColors = true; eyeMesh.material.metalness = 0;
+    eyeMesh.material.roughness = 0.62;
+    // the lid margin sits on the same surface as the sclera; push the ball back a hair
+    eyeMesh.material.polygonOffset = true; eyeMesh.material.polygonOffsetFactor = 2; eyeMesh.material.polygonOffsetUnits = 2; }
   scene.add(gltf.scene);
   const box = new THREE.Box3().setFromObject(headMesh);
   camera.position.set(0, 166, 62);
