@@ -73,7 +73,7 @@ const fill = new THREE.DirectionalLight(0xdfe2ea, 0.5); fill.position.set(115, 3
 const rim = new THREE.DirectionalLight(0xffffff, 0.45); rim.position.set(15, -35, -95); scene.add(rim);
 
 let M = null;                 // manifest
-let headGeo, eyeGeo, headMesh, eyeMesh;
+let headGeo, eyeGeo, headMesh, eyeMesh, cornea = [];
 let basePos, eyeBase, eyeSide, eyeSpec;
 let W, PRESETS, AGE, MASKS, EYES;
 let preset = -1;
@@ -148,7 +148,7 @@ Promise.all([
     const b = e === 0 ? c0 : c1;
     d.set(eyeBase[i * 3] - b.cx, eyeBase[i * 3 + 1] - b.cy, eyeBase[i * 3 + 2] - b.cz).normalize();
     const ang = Math.acos(Math.min(1, Math.max(-1, d.dot(spot))));
-    eyeSpec[i] = Math.exp(-0.5 * Math.pow(ang / cl.sigma, 2)) * cl.gain;
+    eyeSpec[i] = Math.exp(-0.5 * Math.pow(ang / cl.sigma, 2)) * cl.gain * 2.4;
     const aAng = Math.acos(Math.min(1, Math.max(-1, d.dot(axis))));
     const az = Math.atan2(d.dot(upv), d.dot(perp));
     const rad = 0.5 * Math.pow(aAng / Math.PI, 0.45);
@@ -162,6 +162,23 @@ Promise.all([
   eyeMesh.material.map = eyeTex;
   eyeMesh.material.roughness = 0.22;
   eyeMesh.material.needsUpdate = true;
+
+  // The cornea: a separate transparent dome over each eye, added to the frame
+  // rather than drawn into the ball. A real eye is never seen without its
+  // highlight, and a highlight that lives on the sclera is the wrong highlight.
+  // Additive blending with a black body means only the specular is drawn.
+  for (let e = 0; e < 2; e++) {
+    const cg = new THREE.SphereGeometry(1, 48, 24, 0, Math.PI * 2, 0, 0.52);
+    cg.rotateX(Math.PI / 2);
+    const cm = new THREE.MeshPhongMaterial({
+      color: 0x000000, specular: 0xffffff, shininess: 2400,
+      transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
+    });
+    const dome = new THREE.Mesh(cg, cm);
+    dome.renderOrder = 3;
+    scene.add(dome);
+    cornea.push(dome);
+  }
 
   scene.add(gltf.scene);
   camera.position.set(0, 166, 62);
@@ -397,6 +414,11 @@ function apply() {
       const s = 1 + (headVal - 1) * 1.0;
       return { cx: cx * s, cy: PIV + (cy - PIV) * s, cz: cz * s, r: b.r * d.r * s, b };
     });
+    for (let e = 0; e < 2; e++) {
+      const c = centres[e];
+      cornea[e].position.set(c.cx, c.cy, c.cz);
+      cornea[e].scale.set(c.r * 1.015, c.r * 1.015, c.r * 1.015 * 0.40);
+    }
     for (let i = 0; i < en; i++) {
       const e = eyeSide[i], c = centres[e], b = c.b;
       const sc = c.r / b.r;
@@ -415,7 +437,7 @@ function apply() {
       let r = sclera[0], g = sclera[1], bl = sclera[2];
       // the sclera yellows a little with age
       r *= 1 + 0.05 * aAge; g *= 1 + 0.02 * aAge;
-      const ir = iris.r * 2.4 + 0.012, ig = iris.g * 2.4 + 0.012, ib = iris.b * 2.4 + 0.012;
+      const ir = iris.r * 3.3 + 0.012, ig = iris.g * 3.3 + 0.012, ib = iris.b * 3.3 + 0.012;
       r = r * (1 - irisM) + ir * irisM; g = g * (1 - irisM) + ig * irisM; bl = bl * (1 - irisM) + ib * irisM;
       r = r * (1 - limbusM) + limbus[0] * limbusM;
       g = g * (1 - limbusM) + limbus[1] * limbusM;
