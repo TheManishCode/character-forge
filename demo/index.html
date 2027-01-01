@@ -90,6 +90,9 @@ let headGeo, eyeGeo, headMesh, eyeMesh, lashMesh = null, cornea = [];
 // rig/tex.py), so a handful of curved planes per lid carry a whole row.
 let lashTex = null;
 let browTex = null, browMesh = null, browIdx = null;
+// The hair-card brow is off: at 0.18-0.22 it read as a smudge, darker it read
+// as a sticker. The vertex-shaded brow is the honest smaller thing.
+const BROW_CARDS = false;
 function browMaterial() {
   return new THREE.MeshStandardMaterial({
     map: browTex, alphaTest: 0.16, transparent: false,
@@ -168,8 +171,13 @@ function browGeometry(centres, pos, nrm, seed) {
     const line = [];
     for (let i = 0; i <= BROW_SAMPLES; i++) {
       const s = i / BROW_SAMPLES;
-      const bx = c.cx + sgn * (-0.28 + 3.40 * s);
-      const by = c.cy + 0.86 + 0.50 * Math.sin(Math.PI * Math.min(1, s * 1.10)) - 0.14 * s;
+      // inner end above the inner corner, arch at about two thirds out, tail
+      // dropping below the outer corner
+      const bx = c.cx + sgn * (-0.95 + 3.55 * s);
+      const yIn = c.cy + 1.00, yPeak = c.cy + 1.62, yTail = c.cy + 0.72;
+      const by = s < 0.62
+        ? yIn + (yPeak - yIn) * Math.sin((s / 0.62) * Math.PI * 0.5)
+        : yPeak + (yTail - yPeak) * Math.sin(((s - 0.62) / 0.38) * Math.PI * 0.5);
       // nearest head vertex in the brow band, front of the head
       let best = -1, bd = 1e9;
       for (let t = 0; t < browIdx.length; t++) {
@@ -198,9 +206,10 @@ function browGeometry(centres, pos, nrm, seed) {
       let up = new THREE.Vector3().crossVectors(t, n).normalize();
       if (up.y < 0) up.negate();
       const s = i / (line.length - 1);
-      const width = (0.86 - 0.34 * s) * (0.85 + 0.3 * rnd(i + e * 9));
-      const height = (1.22 - 0.52 * s) * (0.85 + 0.3 * rnd(i + e * 9 + 4));
-      const root = mid.clone().add(n.clone().multiplyScalar(0.065));
+      const width = (0.70 - 0.28 * s) * (0.85 + 0.3 * rnd(i + e * 9));
+      const taperIn = Math.min(1, 0.45 + 1.9 * s);   // short at the inner end
+      const height = (1.10 - 0.50 * s) * taperIn * (0.85 + 0.3 * rnd(i + e * 9 + 4));
+      const root = mid.clone().add(n.clone().multiplyScalar(0.008));
       const base = out.pos.length / 3;
       const off = rnd(i + e * 3 + 7);
       for (let k = 0; k <= 2; k++) {
@@ -208,11 +217,11 @@ function browGeometry(centres, pos, nrm, seed) {
         const p0 = root.clone()
           .add(t.clone().multiplyScalar(-width * 0.5))
           .add(up.clone().multiplyScalar(height * g))
-          .add(n.clone().multiplyScalar(0.16 * g * height));
+          .add(n.clone().multiplyScalar(0.02 * g * height));
         const p1 = root.clone()
           .add(t.clone().multiplyScalar(width * 0.5))
           .add(up.clone().multiplyScalar(height * g))
-          .add(n.clone().multiplyScalar(0.16 * g * height));
+          .add(n.clone().multiplyScalar(0.02 * g * height));
         out.pos.push(p0.x, p0.y, p0.z, p1.x, p1.y, p1.z);
         out.uv.push(off, g, off + 0.50, g);
       }
@@ -230,7 +239,7 @@ function browGeometry(centres, pos, nrm, seed) {
   return g;
 }
 function updateBrows(centres, pos, nrm, seed) {
-  if (!browMesh) return;
+  if (!browMesh || !BROW_CARDS) return;
   const g = browGeometry(centres, pos, nrm, seed);
   browMesh.geometry.dispose();
   browMesh.geometry = g;
@@ -459,7 +468,7 @@ Promise.all([
   browTex.minFilter = THREE.LinearFilter;
   browMesh = new THREE.Mesh(new THREE.BufferGeometry(), browMaterial());
   browMesh.frustumCulled = false;
-  scene.add(browMesh);
+  if (BROW_CARDS) scene.add(browMesh);
   lashTex = new THREE.TextureLoader().load('lash-atlas.png');
   lashTex.anisotropy = 4;
   lashTex.generateMipmaps = false;
