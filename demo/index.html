@@ -121,6 +121,78 @@ Promise.all([
   headMesh.material.roughness = 0.92;
   headMesh.material.envMapIntensity = 0.2;
 
+  // ---- the skin layer: one place, evaluated once, on the standard material
+  // 1. oiliness: a single function of position, 0 matte to 1 oily. It drives the
+  //    roughness, so the nose, the forehead and the upper cheeks catch a tight
+  //    highlight while the chin and jaw stay matte.
+  // 2. a fine normal perturbation from 3D noise, so the highlight breaks up
+  //    into pores instead of sitting as one clean blob.
+  // 3. a grazing sheen, which is what makes skin read as skin at the edge.
+  const skinBBox = { lo: [1e9, 1e9, 1e9], hi: [-1e9, -1e9, -1e9] };
+  for (let i = 0; i < n; i++) {
+    for (let c = 0; c < 3; c++) {
+      const v = basePos[i * 3 + c];
+      if (v < skinBBox.lo[c]) skinBBox.lo[c] = v;
+      if (v > skinBBox.hi[c]) skinBBox.hi[c] = v;
+    }
+  }
+  const ss = (v, a, b) => { const u = Math.min(1, Math.max(0, (v - a) / (b - a))); return u * u * (3 - 2 * u); };
+  const oiliness = (x, y, z) => {
+    const hn = (y - skinBBox.lo[1]) / (skinBBox.hi[1] - skinBBox.lo[1]);
+    const zn = (z - skinBBox.lo[2]) / (skinBBox.hi[2] - skinBBox.lo[2]);
+    const xn = Math.abs(x - (skinBBox.lo[0] + skinBBox.hi[0]) / 2) / (skinBBox.hi[0] - skinBBox.lo[0]);
+    const face = ss(zn, 0.42, 0.62);
+    let o = 0.18 + 0.42 * ss(hn, 0.42, 0.74);
+    o += 0.30 * Math.exp(-Math.pow(xn / 0.11, 2)) * Math.exp(-Math.pow((hn - 0.56) / 0.07, 2));  // nose
+    o += 0.22 * Math.exp(-Math.pow((hn - 0.78) / 0.09, 2));                                       // forehead
+    o += 0.18 * Math.exp(-Math.pow((xn - 0.22) / 0.10, 2)) * Math.exp(-Math.pow((hn - 0.52) / 0.07, 2)); // upper cheek
+    o -= 0.22 * (1 - ss(hn, 0.30, 0.42));                                                          // chin and jaw
+    return Math.min(1, Math.max(0, o * (0.15 + 0.85 * face)));
+  };
+  const oil = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    oil[i] = oiliness(basePos[i * 3], basePos[i * 3 + 1], basePos[i * 3 + 2]);
+  }
+  headGeo.setAttribute('oil', new THREE.BufferAttribute(oil, 1));
+
+  headMesh.material.onBeforeCompile = shader => {
+    shader.vertexShader = 'attribute float oil;\nvarying float vOil;\nvarying vec3 vSkinPos;\n' + shader.vertexShader
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vOil = oil;\n  vSkinPos = position;');
+    shader.fragmentShader = 'varying float vOil;\nvarying vec3 vSkinPos;\n' + `
+      float hash13(vec3 p) {
+        p = fract(p * 0.1031);
+        p += dot(p, p.yzx + 33.33);
+        return fract((p.x + p.y) * p.z);
+      }
+      float vnoise(vec3 p) {
+        vec3 i = floor(p), f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(mix(hash13(i), hash13(i + vec3(1,0,0)), f.x),
+                       mix(hash13(i + vec3(0,1,0)), hash13(i + vec3(1,1,0)), f.x), f.y),
+                   mix(mix(hash13(i + vec3(0,0,1)), hash13(i + vec3(1,0,1)), f.x),
+                       mix(hash13(i + vec3(0,1,1)), hash13(i + vec3(1,1,1)), f.x), f.y), f.z);
+      }
+    ` + shader.fragmentShader
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        roughnessFactor = mix(roughnessFactor * 1.05, roughnessFactor * 0.28, vOil);`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        {
+          vec3 q = vSkinPos * 11.0;
+          float e = 0.6;
+          float n0 = vnoise(q);
+          vec3 g = vec3(vnoise(q + vec3(e,0,0)) - n0,
+                        vnoise(q + vec3(0,e,0)) - n0,
+                        vnoise(q + vec3(0,0,e)) - n0);
+          normal = normalize(normal + (g - 0.5 * e) * 0.16 * (0.35 + 0.65 * vOil));
+        }`)
+      .replace('#include <dithering_fragment>', `#include <dithering_fragment>
+        {
+          float rim = pow(1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0), 4.0);
+          gl_FragColor.rgb += vec3(0.98, 0.86, 0.76) * rim * 0.05;
+        }`);
+  };
+  headMesh.material.needsUpdate = true;
+
   const en = eyeGeo.attributes.position.count;
   eyeBase = Float32Array.from(eyeGeo.attributes.position.array);
   eyeGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(en * 3), 3));
