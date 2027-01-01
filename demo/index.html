@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Character Studio - head customiser</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin:0; font:14px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+         background:#14161a; color:#e8e8ea; display:flex; height:100vh; overflow:hidden; }
+  #view { flex:1; min-width:0; position:relative; }
+  #panel { width:300px; padding:18px 18px 26px; background:#1b1e23; border-left:1px solid #2a2e35;
+           overflow-y:auto; }
+  h1 { font-size:15px; margin:0 0 2px; font-weight:600; }
+  .sub { color:#8b93a1; font-size:12px; margin-bottom:16px; }
+  label { display:block; margin:14px 0 4px; font-size:12px; color:#aab2c0; }
+  label b { color:#e8e8ea; font-weight:600; float:right; font-variant-numeric:tabular-nums; }
+  input[type=range] { width:100%; accent-color:#7c9cff; }
+  .presets { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin:6px 0 4px; }
+  button { background:#242a33; color:#dfe4ec; border:1px solid #333b47; border-radius:6px;
+           padding:7px 9px; font-size:12px; cursor:pointer; }
+  button:hover { background:#2c3440; }
+  button.primary { background:#33507f; border-color:#3d5f96; }
+  .foot { margin-top:18px; padding-top:14px; border-top:1px solid #2a2e35; color:#7d8695; font-size:11px; }
+  #status { position:absolute; left:14px; bottom:12px; color:#6f7887; font-size:12px; }
+</style>
+</head>
+<body>
+<div id="view"><div id="status">loading…</div></div>
+<div id="panel">
+  <h1>Head customiser</h1>
+  <div class="sub">Six presets and five sliders, exported as GLB.</div>
+  <div class="presets" id="presets"></div>
+  <label>Jaw width <b id="v-jaw">0</b></label>
+  <input id="jaw" type="range" min="-2.5" max="2.5" step="0.05" value="0">
+  <label>Cheekbone width <b id="v-cheek">0</b></label>
+  <input id="cheek" type="range" min="-1.5" max="1.5" step="0.05" value="0">
+  <label>Head size <b id="v-head">1.00</b></label>
+  <input id="head" type="range" min="0.90" max="1.06" step="0.005" value="1">
+  <label>Neck width <b id="v-neck">0</b></label>
+  <input id="neck" type="range" min="0" max="2" step="0.05" value="0">
+  <label>Nose width <b id="v-nose">0</b></label>
+  <input id="nose" type="range" min="0" max="1.5" step="0.05" value="0">
+  <div class="presets" style="grid-template-columns:1fr; margin-top:16px">
+    <button id="reset">Reset</button>
+    <button class="primary" id="export">Download GLB</button>
+  </div>
+  <div class="foot">
+    Geometry: our eye aperture, lid thickness, lashes, lash line and brow band, applied to a base head mesh
+    from Meta's MHR (Apache 2.0, attribution in the repo NOTICE). No textures anywhere: colour is per-vertex
+    and materials are flat. Not photoreal.
+  </div>
+</div>
+<script type="importmap">
+{"imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+
+const statusEl = document.getElementById('status');
+const NAMES = ['arun','dev','kiran','meera','anita','priya'];
+const PIVOT_Y = 132.0;
+
+const renderer = new THREE.WebGLRenderer({ antialias:true });
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+document.getElementById('view').appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x14161a);
+const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 500);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true; controls.target.set(0,161,0);
+
+scene.add(new THREE.HemisphereLight(0xdfe6ff, 0x2a2320, 1.15));
+const key = new THREE.DirectionalLight(0xfff4e8, 2.1); key.position.set(-60,140,120); scene.add(key);
+const fill = new THREE.DirectionalLight(0xbcd0ff, 0.7); fill.position.set(110,40,70); scene.add(fill);
+const rim = new THREE.DirectionalLight(0xffffff, 0.5); rim.position.set(20,-40,-90); scene.add(rim);
+
+let headGeo, eyeGeo, headMesh, eyeMesh, base, eyeBase, W, presets, preset = -1;
+
+function resize() {
+  const el = document.getElementById('view');
+  const w = el.clientWidth, h = el.clientHeight;
+  renderer.setSize(w,h,false); camera.aspect = w/h; camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize);
+
+const p = new URLSearchParams(location.search);
+const basePath = '.';
+
+Promise.all([
+  new GLTFLoader().loadAsync(basePath + '/character.glb'),
+  fetch(basePath + '/weights.bin').then(r=>r.arrayBuffer()),
+  fetch(basePath + '/presets.bin').then(r=>r.arrayBuffer()),
+]).then(([gltf, wbuf, pbuf]) => {
+  const meshes = [];
+  gltf.scene.traverse(o => { if (o.isMesh) meshes.push(o); });
+  meshes.sort((a,b)=> b.geometry.attributes.position.count - a.geometry.attributes.position.count);
+  headMesh = meshes[0]; eyeMesh = meshes[1];
+  headGeo = headMesh.geometry; eyeGeo = eyeMesh.geometry;
+  base = Float32Array.from(headGeo.attributes.position.array);
+  eyeBase = Float32Array.from(eyeGeo.attributes.position.array);
+  W = new Float32Array(wbuf);
+  const n = base.length/3;
+  if (W.length !== n*5) throw new Error('weight count mismatch: '+W.length+' vs '+(n*5));
+  presets = new Float32Array(pbuf);
+  if (presets.length !== 6*n*3) throw new Error('preset count mismatch');
+  headMesh.material.vertexColors = true; headMesh.material.metalness = 0; headMesh.material.roughness = 0.62;
+  eyeMesh.material.vertexColors = true; eyeMesh.material.metalness = 0; eyeMesh.material.roughness = 0.15;
+  scene.add(gltf.scene);
+  const box = new THREE.Box3().setFromObject(headMesh);
+  camera.position.set(0, 166, 62);
+  controls.target.set(0, 162, 0); controls.update();
+  resize();
+  document.getElementById('status').textContent = n.toLocaleString() + ' vertices · drag to orbit, scroll to zoom';
+  buildPresets();
+  apply();
+}).catch(e => { document.getElementById('status').textContent = 'load failed: ' + e.message; console.error(e); });
+
+const ui = {};
+for (const id of ['jaw','cheek','head','neck','nose']) ui[id] = document.getElementById(id);
+
+function buildPresets() {
+  const host = document.getElementById('presets');
+  NAMES.forEach((nm,i) => {
+    const b = document.createElement('button');
+    b.textContent = nm;
+    b.onclick = () => {
+      preset = (preset === i) ? -1 : i;
+      [...host.children].forEach((c,j)=> c.style.background = (j===i && preset===i) ? '#33507f' : '');
+      ui.jaw.value = 0; ui.cheek.value = 0; ui.head.value = 1; ui.neck.value = 0; ui.nose.value = 0;
+      apply();
+    };
+    host.appendChild(b);
+  });
+}
+
+function apply() {
+  if (!base) return;
+  const jaw = +ui.jaw.value, cheek = +ui.cheek.value, hs = +ui.head.value,
+        neck = +ui.neck.value, nose = +ui.nose.value;
+  document.getElementById('v-jaw').textContent = jaw.toFixed(2);
+  document.getElementById('v-cheek').textContent = cheek.toFixed(2);
+  document.getElementById('v-head').textContent = hs.toFixed(3);
+  document.getElementById('v-neck').textContent = neck.toFixed(2);
+  document.getElementById('v-nose').textContent = nose.toFixed(2);
+  const n = base.length/3;
+  const pos = headGeo.attributes.position.array;
+  const off = preset >= 0 ? preset*n*3 : -1;
+  for (let i=0;i<n;i++) {
+    const j=i*3, k=i*5;
+    let x = base[j] + (off>=0 ? presets[off+j] : 0);
+    let y = base[j+1] + (off>=0 ? presets[off+j+1] : 0);
+    let z = base[j+2] + (off>=0 ? presets[off+j+2] : 0);
+    const s = 1 + (hs-1)*W[k+2];
+    x *= s; y = PIVOT_Y + (y-PIVOT_Y)*s; z *= s;
+    let fx = 1 + jaw*W[k] + cheek*W[k+1];
+    fx *= (1 - neck*W[k+3]) * (1 - nose*W[k+4]);
+    pos[j] = x*fx; pos[j+1] = y; pos[j+2] = z;
+  }
+  headGeo.attributes.position.needsUpdate = true;
+  headGeo.computeVertexNormals();
+  const ep = eyeGeo.attributes.position.array;
+  const es = 1 + (hs-1)*0.9;
+  for (let i=0;i<ep.length;i+=3) {
+    ep[i] = eyeBase[i]*es;
+    ep[i+1] = PIVOT_Y + (eyeBase[i+1]-PIVOT_Y)*es;
+    ep[i+2] = eyeBase[i+2]*es;
+  }
+  eyeGeo.attributes.position.needsUpdate = true;
+  eyeGeo.computeVertexNormals();
+}
+
+for (const el of Object.values(ui)) el.addEventListener('input', () => { preset = -1;
+  [...document.getElementById('presets').children].forEach(c=>c.style.background=''); apply(); });
+
+document.getElementById('reset').onclick = () => {
+  preset = -1; ui.jaw.value=0; ui.cheek.value=0; ui.head.value=1; ui.neck.value=0; ui.nose.value=0;
+  [...document.getElementById('presets').children].forEach(c=>c.style.background='');
+  apply();
+};
+
+document.getElementById('export').onclick = () => {
+  const g = new THREE.Group();
+  const hg = new THREE.BufferGeometry();
+  hg.setAttribute('position', headGeo.attributes.position.clone());
+  hg.setAttribute('color', headGeo.attributes.color.clone());
+  hg.setIndex(headGeo.index ? headGeo.index.clone() : null);
+  hg.computeVertexNormals();
+  const hm = new THREE.Mesh(hg, headMesh.material.clone());
+  const eg = new THREE.BufferGeometry();
+  eg.setAttribute('position', eyeGeo.attributes.position.clone());
+  eg.setAttribute('color', eyeGeo.attributes.color.clone());
+  eg.setIndex(eyeGeo.index ? eyeGeo.index.clone() : null);
+  eg.computeVertexNormals();
+  const em = new THREE.Mesh(eg, eyeMesh.material.clone());
+  g.add(hm, em);
+  new GLTFExporter().parse(g, res => {
+    const blob = new Blob([res], {type:'model/gltf-binary'});
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'character-' + (preset>=0?NAMES[preset]:'custom') + '.glb';
+    a.click();
+    setTimeout(()=>URL.revokeObjectURL(a.href), 4000);
+  }, err => { document.getElementById('status').textContent = 'export failed: ' + err; },
+  { binary:true, onlyVisible:true });
+};
+
+function loop(){ controls.update(); renderer.render(scene,camera); requestAnimationFrame(loop); }
+resize(); loop();
+</script>
+</body>
+</html>
