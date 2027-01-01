@@ -1,0 +1,791 @@
+{
+ "version": 2,
+ "head": {
+  "vertices": 76669,
+  "pivot_y": 132.0,
+  "preset_scale": 0.001,
+  "age_scale": 0.001
+ },
+ "fields": [
+  {
+   "id": "jaw",
+   "label": "Jaw width",
+   "apply": "x",
+   "half": 6.7,
+   "min": -2.2,
+   "max": 2.2,
+   "default": 0.0,
+   "step": 0.05,
+   "group": "structure",
+   "sign": 1
+  },
+  {
+   "id": "cheek",
+   "label": "Cheekbone width",
+   "apply": "x",
+   "half": 8.9,
+   "min": -1.6,
+   "max": 1.6,
+   "default": 0.0,
+   "step": 0.05,
+   "group": "structure",
+   "sign": 1
+  },
+  {
+   "id": "face",
+   "label": "Face width",
+   "apply": "x",
+   "half": 8.5,
+   "min": -1.4,
+   "max": 1.4,
+   "default": 0.0,
+   "step": 0.05,
+   "group": "structure",
+   "sign": 1
+  },
+  {
+   "id": "chin",
+   "label": "Chin length",
+   "apply": "y",
+   "half": 1.0,
+   "min": -0.9,
+   "max": 1.1,
+   "default": 0.0,
+   "step": 0.05,
+   "group": "structure",
+   "sign": -1
+  },
+  {
+   "id": "head",
+   "label": "Head size",
+   "apply": "scale",
+   "half": 1.0,
+   "min": 0.9,
+   "max": 1.06,
+   "default": 1.0,
+   "step": 0.005,
+   "group": "structure",
+   "sign": 1
+  },
+  {
+   "id": "neck",
+   "label": "Neck width",
+   "apply": "x",
+   "half": 5.6,
+   "min": 0.0,
+   "max": 2.0,
+   "default": 0.0,
+   "step": 0.05,
+   "group": "structure",
+   "sign": -1
+  },
+  {
+   "id": "brow",
+   "label": "Brow ridge",
+   "apply": "z",
+   "half": 1.0,
+   "min": -0.35,
+   "max": 0.4,
+   "default": 0.0,
+   "step": 0.01,
+   "group": "features",
+   "sign": 1
+  },
+  {
+   "id": "bridge",
+   "label": "Nose bridge",
+   "apply": "z",
+   "half": 1.0,
+   "min": -0.4,
+   "max": 0.45,
+   "default": 0.0,
+   "step": 0.01,
+   "group": "features",
+   "sign": 1
+  },
+  {
+   "id": "nosetip",
+   "label": "Nose projection",
+   "apply": "z",
+   "half": 1.0,
+   "min": -0.45,
+   "max": 0.5,
+   "default": 0.0,
+   "step": 0.01,
+   "group": "features",
+   "sign": 1
+  },
+  {
+   "id": "nosewidth",
+   "label": "Nose width",
+   "apply": "x",
+   "half": 2.4,
+   "min": -0.7,
+   "max": 0.7,
+   "default": 0.0,
+   "step": 0.02,
+   "group": "features",
+   "sign": 1
+  },
+  {
+   "id": "alar",
+   "label": "Nostril width",
+   "apply": "x",
+   "half": 0.45,
+   "min": -0.3,
+   "max": 0.4,
+   "default": 0.0,
+   "step": 0.01,
+   "group": "features",
+   "sign": 1
+  },
+  {
+   "id": "lips",
+   "label": "Lip fullness",
+   "apply": "z",
+   "half": 1.0,
+   "min": -0.35,
+   "max": 0.45,
+   "default": 0.0,
+   "step": 0.01,
+   "group": "features",
+   "sign": 1
+  },
+  {
+   "id": "eyespace",
+   "label": "Eye spacing",
+   "apply": "x",
+   "half": 2.39,
+   "min": -0.35,
+   "max": 0.35,
+   "default": 0.0,
+   "step": 0.01,
+   "group": "features",
+   "sign": 1
+  },
+  {
+   "id": "eyedepth",
+   "label": "Eye depth",
+   "apply": "z",
+   "half": 1.0,
+   "min": -0.35,
+   "max": 0.3,
+   "default": 0.0,
+   "step": 0.01,
+   "group": "features",
+   "sign": 1
+  }
+ ],
+ "groups": [
+  {
+   "id": "structure",
+   "label": "Structure"
+  },
+  {
+   "id": "features",
+   "label": "Features"
+  }
+ ],
+ "skin_ramp": [
+  "#f6ddcf",
+  "#edd0b6",
+  "#d9b18b",
+  "#c08a5f",
+  "#9a6a45",
+  "#6f4a2f",
+  "#48301f"
+ ],
+ "eye": {
+  "class_scale": 1.2,
+  "sclera": [
+   0.52,
+   0.49,
+   0.45
+  ],
+  "pupil": [
+   0.012,
+   0.012,
+   0.014
+  ],
+  "limbus": [
+   0.045,
+   0.038,
+   0.034
+  ],
+  "catchlight": {
+   "dir": [
+    -0.45,
+    0.55
+   ],
+   "sigma": 0.115,
+   "gain": 0.9
+  },
+  "gaze_up": 4.0,
+  "iris_angle": 0.56,
+  "pupil_angle": 0.2,
+  "base": [
+   {
+    "cx": -2.3300750332120335,
+    "cy": 161.92152687213377,
+    "cz": 10.97953025817871,
+    "r": 1.18
+   },
+   {
+    "cx": 2.330649589426718,
+    "cy": 161.9214499119735,
+    "cz": 10.97970287322998,
+    "r": 1.18
+   }
+  ]
+ },
+ "presets": [
+  {
+   "id": "arun",
+   "name": "Arun",
+   "label": "Arun, 27, South Indian man",
+   "fields": {
+    "jaw": 1.5,
+    "cheek": 0.5,
+    "brow": 0.18,
+    "nosewidth": 0.15,
+    "alar": 0.12,
+    "lips": 0.1
+   },
+   "look": {
+    "tone": 0.62,
+    "age": 0.05,
+    "iris": "#4a3520",
+    "brow_low": 0.85,
+    "brow_high": 0.15,
+    "brow_mult": [
+     0.1128,
+     0.0946,
+     0.0835
+    ],
+    "lip_alpha": 0.72,
+    "lip_mult": [
+     1.05,
+     0.4624,
+     0.42
+    ]
+   },
+   "eye": [
+    {
+     "dx": -0.2493,
+     "dy": 0.0168,
+     "dz": 0.0131,
+     "r": 1.0
+    },
+    {
+     "dx": 0.2492,
+     "dy": 0.0168,
+     "dz": 0.0129,
+     "r": 1.0
+    }
+   ]
+  },
+  {
+   "id": "dev",
+   "name": "Dev",
+   "label": "Dev, 33, North Indian man, long face",
+   "fields": {
+    "jaw": -0.7,
+    "cheek": -0.4,
+    "face": -0.5,
+    "chin": 0.5,
+    "bridge": 0.25,
+    "nosetip": 0.2,
+    "lips": -0.1
+   },
+   "look": {
+    "tone": 0.55,
+    "age": 0.15,
+    "iris": "#3a2a18",
+    "brow_low": 0.9,
+    "brow_high": 0.1,
+    "brow_mult": [
+     0.089,
+     0.0732,
+     0.0637
+    ],
+    "lip_alpha": 0.6,
+    "lip_mult": [
+     1.03,
+     0.4339,
+     0.3931
+    ]
+   },
+   "eye": [
+    {
+     "dx": 0.2384,
+     "dy": -0.001,
+     "dz": 0.0081,
+     "r": 1.0
+    },
+    {
+     "dx": -0.2384,
+     "dy": -0.001,
+     "dz": 0.008,
+     "r": 1.0
+    }
+   ]
+  },
+  {
+   "id": "kiran",
+   "name": "Kiran",
+   "label": "Kiran, 24, South Indian man, broad round face",
+   "fields": {
+    "jaw": 1.0,
+    "cheek": 1.1,
+    "face": 0.6,
+    "nosewidth": 0.35,
+    "alar": 0.3,
+    "lips": 0.25,
+    "brow": 0.1
+   },
+   "look": {
+    "tone": 0.8,
+    "age": 0.02,
+    "iris": "#2b1d10",
+    "brow_low": 0.95,
+    "brow_high": 0.05,
+    "brow_mult": [
+     0.0732,
+     0.0637,
+     0.055
+    ],
+    "lip_alpha": 0.78,
+    "lip_mult": [
+     1.02,
+     0.3931,
+     0.3424
+    ]
+   },
+   "eye": [
+    {
+     "dx": -0.2552,
+     "dy": 0.0348,
+     "dz": -0.0637,
+     "r": 1.0
+    },
+    {
+     "dx": 0.254,
+     "dy": 0.0346,
+     "dz": -0.0645,
+     "r": 1.0
+    }
+   ]
+  },
+  {
+   "id": "meera",
+   "name": "Meera",
+   "label": "Meera, 26, South Indian woman, oval face",
+   "fields": {
+    "jaw": -1.4,
+    "cheek": -0.2,
+    "chin": -0.2,
+    "nosewidth": -0.2,
+    "bridge": 0.2,
+    "lips": 0.2,
+    "eyespace": 0.05
+   },
+   "look": {
+    "tone": 0.58,
+    "age": 0.08,
+    "iris": "#3d2a16",
+    "brow_low": 0.15,
+    "brow_high": 0.85,
+    "brow_mult": [
+     0.1005,
+     0.0835,
+     0.0732
+    ],
+    "lip_alpha": 0.82,
+    "lip_mult": [
+     1.06,
+     0.448,
+     0.42
+    ]
+   },
+   "eye": [
+    {
+     "dx": 0.1205,
+     "dy": -0.0018,
+     "dz": 0.0077,
+     "r": 1.0
+    },
+    {
+     "dx": -0.1205,
+     "dy": -0.0018,
+     "dz": 0.0075,
+     "r": 1.0
+    }
+   ]
+  },
+  {
+   "id": "anita",
+   "name": "Anita",
+   "label": "Anita, 58, South Indian woman",
+   "fields": {
+    "jaw": -0.9,
+    "cheek": -0.3,
+    "lips": -0.15,
+    "nosetip": 0.1
+   },
+   "look": {
+    "tone": 0.6,
+    "age": 0.75,
+    "iris": "#3a2c1c",
+    "brow_low": 0.35,
+    "brow_high": 0.6,
+    "brow_mult": [
+     0.2738,
+     0.233,
+     0.196
+    ],
+    "lip_alpha": 0.55,
+    "lip_mult": [
+     1.03,
+     0.42,
+     0.3931
+    ]
+   },
+   "eye": [
+    {
+     "dx": 0.1201,
+     "dy": 0.0026,
+     "dz": 0.0178,
+     "r": 1.0
+    },
+    {
+     "dx": -0.12,
+     "dy": 0.0026,
+     "dz": 0.0176,
+     "r": 1.0
+    }
+   ]
+  },
+  {
+   "id": "priya",
+   "name": "Priya",
+   "label": "Priya, 22, South Indian woman, heart-shaped face",
+   "fields": {
+    "jaw": -1.5,
+    "cheek": 0.6,
+    "face": -0.4,
+    "chin": -0.4,
+    "lips": 0.15
+   },
+   "look": {
+    "tone": 0.45,
+    "age": 0.02,
+    "iris": "#4a3a22",
+    "brow_low": 0.1,
+    "brow_high": 0.95,
+    "brow_mult": [
+     0.089,
+     0.0732,
+     0.0637
+    ],
+    "lip_alpha": 0.85,
+    "lip_mult": [
+     1.07,
+     0.448,
+     0.4339
+    ]
+   },
+   "eye": [
+    {
+     "dx": 0.0773,
+     "dy": -0.0122,
+     "dz": -0.009,
+     "r": 1.0
+    },
+    {
+     "dx": -0.0773,
+     "dy": -0.0122,
+     "dz": -0.0092,
+     "r": 1.0
+    }
+   ]
+  },
+  {
+   "id": "amara",
+   "name": "Amara",
+   "label": "Amara, 31, West African woman",
+   "fields": {
+    "jaw": 0.6,
+    "cheek": 0.9,
+    "alar": 0.38,
+    "nosewidth": 0.3,
+    "lips": 0.4,
+    "brow": 0.12
+   },
+   "look": {
+    "tone": 0.95,
+    "age": 0.1,
+    "iris": "#241a12",
+    "brow_low": 0.45,
+    "brow_high": 0.55,
+    "brow_mult": [
+     0.055,
+     0.047,
+     0.0432
+    ],
+    "lip_alpha": 0.7,
+    "lip_mult": [
+     1.04,
+     0.3424,
+     0.2957
+    ]
+   },
+   "eye": [
+    {
+     "dx": -0.2728,
+     "dy": 0.0224,
+     "dz": -0.0058,
+     "r": 1.0
+    },
+    {
+     "dx": 0.2731,
+     "dy": 0.0231,
+     "dz": -0.0057,
+     "r": 1.0
+    }
+   ]
+  },
+  {
+   "id": "kwame",
+   "name": "Kwame",
+   "label": "Kwame, 36, West African man",
+   "fields": {
+    "jaw": 1.8,
+    "cheek": 0.7,
+    "brow": 0.32,
+    "alar": 0.3,
+    "nosewidth": 0.2,
+    "lips": 0.3,
+    "nosetip": 0.15
+   },
+   "look": {
+    "tone": 0.9,
+    "age": 0.2,
+    "iris": "#1e1610",
+    "brow_low": 0.95,
+    "brow_high": 0.05,
+    "brow_mult": [
+     0.0509,
+     0.0432,
+     0.0397
+    ],
+    "lip_alpha": 0.66,
+    "lip_mult": [
+     1.03,
+     0.3185,
+     0.2738
+    ]
+   },
+   "eye": [
+    {
+     "dx": -0.2764,
+     "dy": 0.0193,
+     "dz": 0.0077,
+     "r": 1.0
+    },
+    {
+     "dx": 0.2762,
+     "dy": 0.0193,
+     "dz": 0.0075,
+     "r": 1.0
+    }
+   ]
+  },
+  {
+   "id": "mei",
+   "name": "Mei",
+   "label": "Mei, 28, East Asian woman",
+   "fields": {
+    "cheek": 0.8,
+    "face": 0.5,
+    "bridge": -0.35,
+    "nosetip": -0.15,
+    "alar": 0.1,
+    "eyespace": -0.05,
+    "jaw": -0.6
+   },
+   "look": {
+    "tone": 0.3,
+    "age": 0.08,
+    "iris": "#2a1c12",
+    "brow_low": 0.2,
+    "brow_high": 0.8,
+    "brow_mult": [
+     0.0783,
+     0.0684,
+     0.0593
+    ],
+    "lip_alpha": 0.78,
+    "lip_mult": [
+     1.07,
+     0.448,
+     0.42
+    ]
+   },
+   "eye": [
+    {
+     "dx": -0.2636,
+     "dy": -0.0079,
+     "dz": 0.0077,
+     "r": 1.0
+    },
+    {
+     "dx": 0.2634,
+     "dy": -0.0079,
+     "dz": 0.0076,
+     "r": 1.0
+    }
+   ]
+  },
+  {
+   "id": "joon",
+   "name": "Joon",
+   "label": "Joon, 32, East Asian man",
+   "fields": {
+    "jaw": 0.9,
+    "cheek": 0.9,
+    "face": 0.7,
+    "bridge": -0.3,
+    "nosewidth": 0.15,
+    "alar": 0.2,
+    "lips": 0.1
+   },
+   "look": {
+    "tone": 0.35,
+    "age": 0.12,
+    "iris": "#22190f",
+    "brow_low": 0.9,
+    "brow_high": 0.1,
+    "brow_mult": [
+     0.0684,
+     0.0593,
+     0.0509
+    ],
+    "lip_alpha": 0.62,
+    "lip_mult": [
+     1.03,
+     0.4064,
+     0.3672
+    ]
+   },
+   "eye": [
+    {
+     "dx": -0.2672,
+     "dy": 0.0082,
+     "dz": -0.0554,
+     "r": 1.0
+    },
+    {
+     "dx": 0.2663,
+     "dy": 0.0082,
+     "dz": -0.0556,
+     "r": 1.0
+    }
+   ]
+  },
+  {
+   "id": "elena",
+   "name": "Elena",
+   "label": "Elena, 34, Northern European woman",
+   "fields": {
+    "jaw": -1.0,
+    "cheek": -0.5,
+    "face": -0.6,
+    "bridge": 0.4,
+    "nosetip": 0.2,
+    "lips": -0.2,
+    "eyedepth": 0.12
+   },
+   "look": {
+    "tone": 0.1,
+    "age": 0.2,
+    "iris": "#5a6f7a",
+    "brow_low": 0.2,
+    "brow_high": 0.8,
+    "brow_mult": [
+     0.477,
+     0.3931,
+     0.2738
+    ],
+    "lip_alpha": 0.8,
+    "lip_mult": [
+     1.08,
+     0.477,
+     0.448
+    ]
+   },
+   "eye": [
+    {
+     "dx": 0.3318,
+     "dy": 0.0019,
+     "dz": 0.1195,
+     "r": 1.0
+    },
+    {
+     "dx": -0.3318,
+     "dy": 0.0019,
+     "dz": 0.1194,
+     "r": 1.0
+    }
+   ]
+  },
+  {
+   "id": "tomas",
+   "name": "Tomas",
+   "label": "Tomas, 42, Mediterranean man",
+   "fields": {
+    "jaw": 0.6,
+    "cheek": -0.3,
+    "chin": 0.3,
+    "nosetip": 0.35,
+    "bridge": 0.3,
+    "brow": 0.25,
+    "lips": 0.1
+   },
+   "look": {
+    "tone": 0.42,
+    "age": 0.45,
+    "iris": "#3f2d1b",
+    "brow_low": 0.9,
+    "brow_high": 0.1,
+    "brow_mult": [
+     0.1065,
+     0.089,
+     0.0783
+    ],
+    "lip_alpha": 0.66,
+    "lip_mult": [
+     1.04,
+     0.42,
+     0.3801
+    ]
+   },
+   "eye": [
+    {
+     "dx": 0.0678,
+     "dy": -0.0212,
+     "dz": 0.01,
+     "r": 1.0
+    },
+    {
+     "dx": -0.0678,
+     "dy": -0.0212,
+     "dz": 0.0098,
+     "r": 1.0
+    }
+   ]
+  }
+ ],
+ "presets_bin": {
+  "count": 12
+ }
+}

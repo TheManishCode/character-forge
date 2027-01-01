@@ -4,54 +4,46 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Character Studio - head customiser</title>
+<link rel="icon" href="data:,">
 <style>
   :root { color-scheme: dark; }
-  body { margin:0; font:14px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+  body { margin:0; font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
          background:#14161a; color:#e8e8ea; display:flex; height:100vh; overflow:hidden; }
   #view { flex:1; min-width:0; position:relative; }
-  #panel { width:300px; padding:18px 18px 26px; background:#1b1e23; border-left:1px solid #2a2e35;
+  #panel { width:330px; padding:16px 18px 40px; background:#1b1e23; border-left:1px solid #2a2e35;
            overflow-y:auto; }
   h1 { font-size:15px; margin:0 0 2px; font-weight:600; }
-  .sub { color:#8b93a1; font-size:12px; margin-bottom:16px; }
-  label { display:block; margin:14px 0 4px; font-size:12px; color:#aab2c0; }
+  .sub { color:#8b93a1; font-size:12px; margin-bottom:14px; }
+  h2 { font-size:11px; letter-spacing:.08em; text-transform:uppercase; color:#6f7887;
+       margin:20px 0 2px; font-weight:600; }
+  label { display:block; margin:11px 0 3px; font-size:12px; color:#aab2c0; }
   label b { color:#e8e8ea; font-weight:600; float:right; font-variant-numeric:tabular-nums; }
-  input[type=range] { width:100%; accent-color:#7c9cff; }
-  .presets { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin:6px 0 4px; }
+  input[type=range] { width:100%; accent-color:#7c9cff; height:18px; }
+  .presets { display:grid; grid-template-columns:1fr 1fr 1fr; gap:5px; margin:6px 0 2px; }
   button { background:#242a33; color:#dfe4ec; border:1px solid #333b47; border-radius:6px;
-           padding:7px 9px; font-size:12px; cursor:pointer; }
+           padding:6px 8px; font-size:12px; cursor:pointer; text-align:center; }
   button:hover { background:#2c3440; }
-  button.primary { background:#33507f; border-color:#3d5f96; }
-  .foot { margin-top:18px; padding-top:14px; border-top:1px solid #2a2e35; color:#7d8695; font-size:11px; }
+  button.on { background:#33507f; border-color:#3d5f96; }
+  button.primary { background:#33507f; border-color:#3d5f96; width:100%; padding:9px; margin-top:8px; }
+  .row { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:14px; }
+  .foot { margin-top:20px; padding-top:14px; border-top:1px solid #2a2e35; color:#7d8695; font-size:11px; }
+  .foot b { color:#98a2b2; font-weight:600; }
   #status { position:absolute; left:14px; bottom:12px; color:#6f7887; font-size:12px; }
+  #hint { position:absolute; right:14px; bottom:12px; color:#5d6673; font-size:11px; }
 </style>
 </head>
 <body>
-<div id="view"><div id="status">loading…</div></div>
+<div id="view"><div id="status">loading the head…</div><div id="hint">drag to orbit, scroll to zoom</div></div>
 <div id="panel">
   <h1>Head customiser</h1>
-  <div class="sub">Six presets and five sliders, exported as GLB.</div>
+  <div class="sub">Twelve people, fourteen characteristics, skin tone and age. Export as GLB.</div>
   <div class="presets" id="presets"></div>
-  <label>Jaw width <b id="v-jaw">0</b></label>
-  <input id="jaw" type="range" min="-2.5" max="2.5" step="0.05" value="0">
-  <label>Cheekbone width <b id="v-cheek">0</b></label>
-  <input id="cheek" type="range" min="-1.5" max="1.5" step="0.05" value="0">
-  <label>Head size <b id="v-head">1.00</b></label>
-  <input id="head" type="range" min="0.90" max="1.06" step="0.005" value="1">
-  <label>Neck width <b id="v-neck">0</b></label>
-  <input id="neck" type="range" min="0" max="2" step="0.05" value="0">
-  <label>Nose width <b id="v-nose">0</b></label>
-  <input id="nose" type="range" min="0" max="1.5" step="0.05" value="0">
-  <div class="presets" style="grid-template-columns:1fr; margin-top:16px">
+  <div id="sliders"></div>
+  <div class="row">
     <button id="reset">Reset</button>
-    <button class="primary" id="export">Download GLB</button>
+    <button id="export">Download GLB</button>
   </div>
-  <div class="foot">
-    The head and eyes are Meta's MHR, Apache 2.0, attribution in the repo's ATTRIBUTION.md.
-    Ours: the eye aperture and lid thickness, the lid margin, the five weight fields and the six presets.
-    No textures anywhere: colour is per-vertex, the skin is matte and the shading is flat-lit.
-    A clean stylised head, not a photoreal face. Two known faults: the upper lid margin reads as a
-    fine comb at close zoom, and the sclera shows slightly too much above the iris.
-  </div>
+  <div class="foot" id="foot"></div>
 </div>
 <script type="importmap">
 {"imports":{
@@ -66,164 +58,373 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 
 const statusEl = document.getElementById('status');
-const NAMES = ['arun','dev','kiran','meera','anita','priya'];
-const PIVOT_Y = 132.0;
-
 const renderer = new THREE.WebGLRenderer({ antialias:true });
-renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 document.getElementById('view').appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x14161a);
 const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 500);
 const controls = new OrbitControls(camera, renderer.domElement);
-controls.enableDamping = true; controls.target.set(0,161,0);
+controls.enableDamping = true;
 
-scene.add(new THREE.HemisphereLight(0xf2ede8, 0x2a2320, 1.05));
-const key = new THREE.DirectionalLight(0xfff4e8, 2.1); key.position.set(-60,140,120); scene.add(key);
-const fill = new THREE.DirectionalLight(0xdcd8d2, 0.55); fill.position.set(110,40,70); scene.add(fill);
-const rim = new THREE.DirectionalLight(0xffffff, 0.5); rim.position.set(20,-40,-90); scene.add(rim);
+scene.add(new THREE.HemisphereLight(0xf4efe9, 0x2b2320, 1.15));
+const key = new THREE.DirectionalLight(0xfff3e6, 2.0); key.position.set(-55, 130, 115); scene.add(key);
+const fill = new THREE.DirectionalLight(0xdfe2ea, 0.5); fill.position.set(115, 35, 65); scene.add(fill);
+const rim = new THREE.DirectionalLight(0xffffff, 0.45); rim.position.set(15, -35, -95); scene.add(rim);
 
-let headGeo, eyeGeo, headMesh, eyeMesh, base, eyeBase, W, presets, preset = -1;
+let M = null;                 // manifest
+let headGeo, eyeGeo, headMesh, eyeMesh;
+let basePos, eyeBase, eyeSide, eyeSpec;
+let W, PRESETS, AGE, MASKS, EYES;
+let preset = -1;
+const values = {};            // field id -> number
+let age = 0, tone = 0.45;
+const pivotY = () => M.head.pivot_y;
 
 function resize() {
   const el = document.getElementById('view');
   const w = el.clientWidth, h = el.clientHeight;
-  renderer.setSize(w,h,false); camera.aspect = w/h; camera.updateProjectionMatrix();
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h; camera.updateProjectionMatrix();
 }
 addEventListener('resize', resize);
 
-const p = new URLSearchParams(location.search);
-const basePath = '.';
-
+const buf = p => fetch(p).then(r => r.arrayBuffer());
 Promise.all([
-  new GLTFLoader().loadAsync(basePath + '/character.glb'),
-  fetch(basePath + '/weights.bin').then(r=>r.arrayBuffer()),
-  fetch(basePath + '/presets.bin').then(r=>r.arrayBuffer()),
-]).then(([gltf, wbuf, pbuf]) => {
+  fetch('manifest.json').then(r => r.json()),
+  new GLTFLoader().loadAsync('character.glb'),
+  buf('weights.bin'), buf('presets.bin'), buf('agefield.bin'), buf('masks.bin'), buf('eyes.bin'),
+]).then(([manifest, gltf, wb, pb, ab, mb, eb]) => {
+  M = manifest;
   const meshes = [];
   gltf.scene.traverse(o => { if (o.isMesh) meshes.push(o); });
-  // the head is the mesh the weights belong to, not the biggest one: the two eyeballs
-  // together carry more vertices than the head
-  const wn = wbuf.byteLength / 4 / 5;
-  headMesh = meshes.find(m => m.geometry.attributes.position.count === wn);
-  if (!headMesh) {
-    meshes.sort((a,b)=> b.geometry.attributes.position.count - a.geometry.attributes.position.count);
-    headMesh = meshes[0];
-  }
+  const n = M.head.vertices;
+  headMesh = meshes.find(m => m.geometry.attributes.position.count === n);
+  if (!headMesh) throw new Error('head mesh not found (' + meshes.map(m => m.geometry.attributes.position.count) + ')');
   eyeMesh = meshes.find(m => m !== headMesh) || null;
-  headGeo = headMesh.geometry; eyeGeo = eyeMesh ? eyeMesh.geometry : null;
-  base = Float32Array.from(headGeo.attributes.position.array);
-  eyeBase = eyeGeo ? Float32Array.from(eyeGeo.attributes.position.array) : null;
-  W = new Float32Array(wbuf);
-  const n = base.length/3;
-  if (W.length !== n*5) throw new Error('weight count mismatch: '+W.length+' vs '+(n*5));
-  presets = new Float32Array(pbuf);
-  if (presets.length !== 6*n*3) throw new Error('preset count mismatch');
-  headMesh.material.vertexColors = true; headMesh.material.metalness = 0; headMesh.material.roughness = 0.95; headMesh.material.envMapIntensity = 0.25;
-  if (eyeMesh) { eyeMesh.material.vertexColors = true; eyeMesh.material.metalness = 0;
-    eyeMesh.material.roughness = 0.62;
-    // the lid margin sits on the same surface as the sclera; push the ball back a hair
-    eyeMesh.material.polygonOffset = true; eyeMesh.material.polygonOffsetFactor = 2; eyeMesh.material.polygonOffsetUnits = 2; }
+  headGeo = headMesh.geometry;
+  eyeGeo = eyeMesh ? eyeMesh.geometry : null;
+
+  W = new Uint8Array(wb);
+  PRESETS = new Int16Array(pb);
+  AGE = new Int16Array(ab);
+  MASKS = new Uint8Array(mb);
+  EYES = new Uint8Array(eb);
+  const K = M.fields.length;
+  if (W.length !== n * K) throw new Error('weight count ' + W.length + ' vs ' + n * K);
+  if (PRESETS.length !== M.presets.length * n * 3) throw new Error('preset count mismatch');
+
+  basePos = Float32Array.from(headGeo.attributes.position.array);
+  headGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+  headMesh.material.vertexColors = true;
+  headMesh.material.metalness = 0;
+  headMesh.material.roughness = 0.92;
+  headMesh.material.envMapIntensity = 0.2;
+
+  const en = eyeGeo.attributes.position.count;
+  eyeBase = Float32Array.from(eyeGeo.attributes.position.array);
+  eyeGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(en * 3), 3));
+  eyeMesh.material.vertexColors = true;
+  eyeMesh.material.metalness = 0;
+  eyeMesh.material.roughness = 0.33;
+  eyeSide = new Uint8Array(en);
+  eyeSpec = new Float32Array(en);
+  const cl = M.eye.catchlight;
+  const g = M.eye.gaze_up * Math.PI / 180;
+  const axis = new THREE.Vector3(0, Math.sin(g), Math.cos(g));
+  const perp = new THREE.Vector3().crossVectors(axis, new THREE.Vector3(0, 1, 0)).normalize();
+  const upv = new THREE.Vector3().crossVectors(perp, axis);
+  const spot = axis.clone().addScaledVector(perp, cl.dir[0]).addScaledVector(upv, cl.dir[1]).normalize();
+  const c0 = M.eye.base[0], c1 = M.eye.base[1];
+  const d = new THREE.Vector3();
+  for (let i = 0; i < en; i++) {
+    const e = eyeBase[i * 3] < 0 ? 0 : 1;
+    eyeSide[i] = e;
+    const b = e === 0 ? c0 : c1;
+    d.set(eyeBase[i * 3] - b.cx, eyeBase[i * 3 + 1] - b.cy, eyeBase[i * 3 + 2] - b.cz).normalize();
+    const ang = Math.acos(Math.min(1, Math.max(-1, d.dot(spot))));
+    eyeSpec[i] = Math.exp(-0.5 * Math.pow(ang / cl.sigma, 2)) * cl.gain;
+  }
+
   scene.add(gltf.scene);
-  const box = new THREE.Box3().setFromObject(headMesh);
   camera.position.set(0, 166, 62);
   controls.target.set(0, 162, 0); controls.update();
   resize();
-  document.getElementById('status').textContent = n.toLocaleString() + ' vertices · drag to orbit, scroll to zoom';
-  buildPresets();
+  buildUI();
   apply();
-}).catch(e => { document.getElementById('status').textContent = 'load failed: ' + e.message; console.error(e); });
+  statusEl.textContent = n.toLocaleString() + ' vertices · ' + M.presets.length + ' people';
+}).catch(e => {
+  statusEl.textContent = 'load failed: ' + e.message;
+  console.error(e);
+});
 
+// ---------------------------------------------------------------- the panel
 const ui = {};
-for (const id of ['jaw','cheek','head','neck','nose']) ui[id] = document.getElementById(id);
-
-function buildPresets() {
+function buildUI() {
   const host = document.getElementById('presets');
-  NAMES.forEach((nm,i) => {
+  M.presets.forEach((p, i) => {
     const b = document.createElement('button');
-    b.textContent = nm;
-    b.onclick = () => {
-      preset = (preset === i) ? -1 : i;
-      [...host.children].forEach((c,j)=> c.style.background = (j===i && preset===i) ? '#33507f' : '');
-      ui.jaw.value = 0; ui.cheek.value = 0; ui.head.value = 1; ui.neck.value = 0; ui.nose.value = 0;
-      apply();
-    };
+    b.textContent = p.name;
+    b.title = p.label;
+    b.onclick = () => selectPreset(i);
     host.appendChild(b);
   });
+
+  const sl = document.getElementById('sliders');
+  const addSlider = (id, label, min, max, step, value, fmt, onInput) => {
+    const l = document.createElement('label');
+    l.innerHTML = label + ' <b></b>';
+    const inp = document.createElement('input');
+    inp.type = 'range'; inp.id = id; inp.min = min; inp.max = max; inp.step = step; inp.value = value;
+    const out = l.querySelector('b');
+    out.textContent = fmt(+value);
+    inp.addEventListener('input', () => { out.textContent = fmt(+inp.value); onInput(+inp.value); schedule(); });
+    sl.appendChild(l); sl.appendChild(inp);
+    return { inp, out, fmt };
+  };
+
+  addSlider('age', 'Age', 0, 1, 0.01, 0, v => Math.round(18 + 58 * v) + ' yrs', v => { age = v; });
+  addSlider('tone', 'Skin tone', 0, 1, 0.01, tone, v => v.toFixed(2), v => { tone = v; });
+
+  for (const g of M.groups) {
+    const h = document.createElement('h2');
+    h.textContent = g.label;
+    sl.appendChild(h);
+    for (const f of M.fields.filter(f => f.group === g.id)) {
+      values[f.id] = f.default;
+      ui[f.id] = addSlider(f.id, f.label, f.min, f.max, f.step, f.default,
+        v => (f.apply === 'scale' ? v.toFixed(3) : v.toFixed(2)),
+        v => { values[f.id] = v; deselect(); });
+    }
+  }
+  document.getElementById('foot').innerHTML =
+    'The head and eyes are Meta\'s MHR, Apache 2.0, attribution in the repo\'s ATTRIBUTION.md. ' +
+    'Ours: the eye aperture and lid thickness, the fourteen characteristic fields, the age field, ' +
+    'the identity presets and the demo. <b>No textures anywhere</b>: colour is per-vertex and the ' +
+    'skin is matte. Brows, lips and the lash line are shading, not geometry. ' +
+    'Skin tone and age are continuous controls, not fixed presets.';
+  document.getElementById('reset').onclick = () => {
+    deselect();
+    for (const f of M.fields) { values[f.id] = f.default; ui[f.id].inp.value = f.default; ui[f.id].out.textContent = ui[f.id].fmt(f.default); }
+    age = 0; tone = 0.45;
+    document.getElementById('age').value = 0; document.querySelector('#age').previousElementSibling.querySelector('b').textContent = Math.round(18 + 58 * 0) + ' yrs';
+    document.getElementById('tone').value = tone; document.querySelector('#tone').previousElementSibling.querySelector('b').textContent = tone.toFixed(2);
+    schedule();
+  };
+  document.getElementById('export').onclick = doExport;
+}
+
+function deselect() {
+  preset = -1;
+  [...document.getElementById('presets').children].forEach(c => c.classList.remove('on'));
+}
+
+function selectPreset(i) {
+  const p = M.presets[i];
+  preset = (preset === i) ? -1 : i;
+  [...document.getElementById('presets').children].forEach((c, j) => c.classList.toggle('on', j === preset));
+  const src = preset >= 0 ? M.presets[preset] : p;
+  for (const f of M.fields) {
+    const v = (preset >= 0 && src.fields[f.id] !== undefined) ? src.fields[f.id] : f.default;
+    values[f.id] = v;
+    ui[f.id].inp.value = v; ui[f.id].out.textContent = ui[f.id].fmt(v);
+  }
+  age = preset >= 0 ? src.look.age : 0;
+  tone = preset >= 0 ? src.look.tone : 0.45;
+  document.getElementById('age').value = age;
+  document.querySelector('#age').previousElementSibling.querySelector('b').textContent = Math.round(18 + 58 * age) + ' yrs';
+  document.getElementById('tone').value = tone;
+  document.querySelector('#tone').previousElementSibling.querySelector('b').textContent = tone.toFixed(2);
+  schedule();
+}
+
+// ---------------------------------------------------------------- geometry
+let pending = false, geoDirty = true;
+function schedule() {
+  geoDirty = true;
+  if (pending) return;
+  pending = true;
+  requestAnimationFrame(() => { pending = false; apply(); });
+}
+
+function skinColour(t) {
+  const ramp = M.skin_ramp;
+  const x = Math.min(0.9999, Math.max(0, t)) * (ramp.length - 1);
+  const i = Math.floor(x), f = x - i;
+  const a = new THREE.Color(ramp[i]), b = new THREE.Color(ramp[Math.min(i + 1, ramp.length - 1)]);
+  return a.lerp(b, f);
 }
 
 function apply() {
-  if (!base) return;
-  const jaw = +ui.jaw.value, cheek = +ui.cheek.value, hs = +ui.head.value,
-        neck = +ui.neck.value, nose = +ui.nose.value;
-  document.getElementById('v-jaw').textContent = jaw.toFixed(2);
-  document.getElementById('v-cheek').textContent = cheek.toFixed(2);
-  document.getElementById('v-head').textContent = hs.toFixed(3);
-  document.getElementById('v-neck').textContent = neck.toFixed(2);
-  document.getElementById('v-nose').textContent = nose.toFixed(2);
-  const n = base.length/3;
+  if (!basePos) return;
+  const n = M.head.vertices;
+  const K = M.fields.length;
+  const PSC = M.head.preset_scale, ASC = M.head.age_scale, PIV = pivotY();
+  const pOff = preset >= 0 ? preset * n * 3 : -1;
+  const look = preset >= 0 ? M.presets[preset].look : null;
+  const browLow = look ? look.brow_low : 0.55, browHigh = look ? look.brow_high : 0.35;
+  const browMult = look ? look.brow_mult : [0.42, 0.39, 0.37];
+  const lipAlpha = look ? look.lip_alpha : 0.55, lipMult = look ? look.lip_mult : [1.04, 0.70, 0.67];
+  const aAge = age;
+
+  const xs = [], ys = [], zs = [];
+  M.fields.forEach((f, i) => {
+    const v = values[f.id];
+    const e = { i, v, half: f.half, sign: f.sign };
+    if (f.apply === 'x') xs.push(e);
+    else if (f.apply === 'y') ys.push(e);
+    else if (f.apply === 'z') zs.push(e);
+  });
+  const headIdx = M.fields.findIndex(f => f.id === 'head');
+  const headVal = values.head;
+
   const pos = headGeo.attributes.position.array;
-  const off = preset >= 0 ? preset*n*3 : -1;
-  for (let i=0;i<n;i++) {
-    const j=i*3, k=i*5;
-    let x = base[j] + (off>=0 ? presets[off+j] : 0);
-    let y = base[j+1] + (off>=0 ? presets[off+j+1] : 0);
-    let z = base[j+2] + (off>=0 ? presets[off+j+2] : 0);
-    const s = 1 + (hs-1)*W[k+2];
-    x *= s; y = PIVOT_Y + (y-PIVOT_Y)*s; z *= s;
-    let fx = 1 + jaw*W[k] + cheek*W[k+1];
-    fx *= (1 - neck*W[k+3]) * (1 - nose*W[k+4]);
-    pos[j] = x*fx; pos[j+1] = y; pos[j+2] = z;
+  const col = headGeo.attributes.color.array;
+
+  for (let i = 0; i < n; i++) {
+    const j = i * 3, k = i * K;
+    let x = basePos[j], y = basePos[j + 1], z = basePos[j + 2];
+    if (pOff >= 0) {
+      x += PRESETS[pOff + j] * PSC;
+      y += PRESETS[pOff + j + 1] * PSC;
+      z += PRESETS[pOff + j + 2] * PSC;
+    }
+    if (aAge > 0) {
+      x += AGE[j] * ASC * aAge;
+      y += AGE[j + 1] * ASC * aAge;
+      z += AGE[j + 2] * ASC * aAge;
+    }
+    const s = 1 + (headVal - 1) * (W[k + headIdx] / 255);
+    x *= s; y = PIV + (y - PIV) * s; z *= s;
+    let fx = 1;
+    for (let q = 0; q < xs.length; q++) {
+      const e = xs[q];
+      if (e.v !== 0) fx *= 1 + e.sign * e.v * (W[k + e.i] / 255) / e.half;
+    }
+    x *= fx;
+    for (let q = 0; q < ys.length; q++) { const e = ys[q]; if (e.v !== 0) y += e.sign * e.v * (W[k + e.i] / 255); }
+    for (let q = 0; q < zs.length; q++) { const e = zs[q]; if (e.v !== 0) z += e.sign * e.v * (W[k + e.i] / 255); }
+    pos[j] = x; pos[j + 1] = y; pos[j + 2] = z;
+
+    // colour: shade (young -> aged), then brows, lips and the lash line
+    const m0 = MASKS[i * 6] / 255, m1 = MASKS[i * 6 + 1] / 255, m2 = MASKS[i * 6 + 2] / 255,
+          m3 = MASKS[i * 6 + 3] / 255, m4 = MASKS[i * 6 + 4] / 255, m5 = MASKS[i * 6 + 5] / 255;
+    let shade = m4 * (1 - aAge) + m5 * aAge;
+    const ab = Math.min(1, m0 * browLow + m1 * browHigh);
+    const al = m2 * lipAlpha;
+    const la = m3;
+    for (let c = 0; c < 3; c++) {
+      let v = shade;
+      v *= 1 - ab * (1 - browMult[c]);
+      v *= 1 - al * (1 - lipMult[c]);
+      v *= 1 - la * 0.80;
+      col[j + c] = v < 0 ? 0 : (v > 1 ? 1 : v);
+    }
   }
   headGeo.attributes.position.needsUpdate = true;
-  headGeo.computeVertexNormals();
-  const ep = eyeGeo.attributes.position.array;
-  const es = 1 + (hs-1)*0.9;
-  for (let i=0;i<ep.length;i+=3) {
-    ep[i] = eyeBase[i]*es;
-    ep[i+1] = PIVOT_Y + (eyeBase[i+1]-PIVOT_Y)*es;
-    ep[i+2] = eyeBase[i+2]*es;
+  headGeo.attributes.color.needsUpdate = true;
+  if (geoDirty) { headGeo.computeVertexNormals(); headGeo.attributes.normal.needsUpdate = true; }
+
+  // material colour is the skin tone; the vertex colours multiply it
+  const skin = skinColour(tone);
+  headMesh.material.color.copy(skin);
+
+  if (eyeGeo) {
+    const ep = eyeGeo.attributes.position.array;
+    const ec = eyeGeo.attributes.color.array;
+    const en = eyeGeo.attributes.position.count;
+    const iris = new THREE.Color(look ? look.iris : '#4a3520');
+    const sclera = M.eye.sclera, pupil = M.eye.pupil, limbus = M.eye.limbus;
+    const cs = M.eye.class_scale;
+    const eyespace = values.eyespace || 0, eyedepth = values.eyedepth || 0;
+    const centres = [0, 1].map(e => {
+      const b = M.eye.base[e];
+      const d = look ? M.presets[preset].eye[e] : { dx: 0, dy: 0, dz: 0, r: 1 };
+      let cx = b.cx + d.dx, cy = b.cy + d.dy, cz = b.cz + d.dz;
+      cx += (e === 0 ? -1 : 1) * eyespace;
+      cz += eyedepth;
+      const s = 1 + (headVal - 1) * 1.0;
+      return { cx: cx * s, cy: PIV + (cy - PIV) * s, cz: cz * s, r: b.r * d.r * s, b };
+    });
+    for (let i = 0; i < en; i++) {
+      const e = eyeSide[i], c = centres[e], b = c.b;
+      const sc = c.r / b.r;
+      const j = i * 3;
+      ep[j] = c.cx + (eyeBase[j] - b.cx) * sc;
+      ep[j + 1] = c.cy + (eyeBase[j + 1] - b.cy) * sc;
+      ep[j + 2] = c.cz + (eyeBase[j + 2] - b.cz) * sc;
+      const cls = EYES[i * 2];
+      const shade = (EYES[i * 2 + 1] / 255) * cs;
+      let r, g, bl;
+      if (cls === 1) { r = iris.r; g = iris.g; bl = iris.b; }
+      else if (cls === 2) { r = pupil[0]; g = pupil[1]; bl = pupil[2]; }
+      else if (cls === 3) { r = limbus[0]; g = limbus[1]; bl = limbus[2]; }
+      else { r = sclera[0]; g = sclera[1]; bl = sclera[2]; }
+      // the sclera yellows a little with age
+      if (cls === 0) { r *= 1 + 0.05 * aAge; g *= 1 + 0.02 * aAge; }
+      const sp = eyeSpec[i];
+      ec[j] = Math.min(1, r * shade + sp);
+      ec[j + 1] = Math.min(1, g * shade + sp);
+      ec[j + 2] = Math.min(1, bl * shade + sp);
+    }
+    eyeGeo.attributes.position.needsUpdate = true;
+    eyeGeo.attributes.color.needsUpdate = true;
+    eyeGeo.computeVertexNormals();
+    eyeGeo.attributes.normal.needsUpdate = true;
+    eyeMesh.material.color.set(0xffffff);
   }
-  eyeGeo.attributes.position.needsUpdate = true;
-  eyeGeo.computeVertexNormals();
+  geoDirty = false;
+  const nm = preset >= 0 ? M.presets[preset].name : 'custom';
+  statusEl.textContent = n.toLocaleString() + ' vertices · ' + nm + ' · age ' + Math.round(18 + 58 * age);
 }
 
-for (const el of Object.values(ui)) el.addEventListener('input', () => { preset = -1;
-  [...document.getElementById('presets').children].forEach(c=>c.style.background=''); apply(); });
-
-document.getElementById('reset').onclick = () => {
-  preset = -1; ui.jaw.value=0; ui.cheek.value=0; ui.head.value=1; ui.neck.value=0; ui.nose.value=0;
-  [...document.getElementById('presets').children].forEach(c=>c.style.background='');
-  apply();
-};
-
-document.getElementById('export').onclick = () => {
+// ---------------------------------------------------------------- export
+function doExport() {
   const g = new THREE.Group();
   const hg = new THREE.BufferGeometry();
   hg.setAttribute('position', headGeo.attributes.position.clone());
   hg.setAttribute('color', headGeo.attributes.color.clone());
-  hg.setIndex(headGeo.index ? headGeo.index.clone() : null);
+  if (headGeo.index) hg.setIndex(headGeo.index.clone());
   hg.computeVertexNormals();
   const hm = new THREE.Mesh(hg, headMesh.material.clone());
-  const eg = new THREE.BufferGeometry();
-  eg.setAttribute('position', eyeGeo.attributes.position.clone());
-  eg.setAttribute('color', eyeGeo.attributes.color.clone());
-  eg.setIndex(eyeGeo.index ? eyeGeo.index.clone() : null);
-  eg.computeVertexNormals();
-  const em = new THREE.Mesh(eg, eyeMesh.material.clone());
-  g.add(hm, em);
+  g.add(hm);
+  if (eyeGeo) {
+    const eg = new THREE.BufferGeometry();
+    eg.setAttribute('position', eyeGeo.attributes.position.clone());
+    eg.setAttribute('color', eyeGeo.attributes.color.clone());
+    if (eyeGeo.index) eg.setIndex(eyeGeo.index.clone());
+    eg.computeVertexNormals();
+    g.add(new THREE.Mesh(eg, eyeMesh.material.clone()));
+  }
   new GLTFExporter().parse(g, res => {
-    const blob = new Blob([res], {type:'model/gltf-binary'});
+    const blob = new Blob([res], { type: 'model/gltf-binary' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = 'character-' + (preset>=0?NAMES[preset]:'custom') + '.glb';
+    a.download = 'character-' + (preset >= 0 ? M.presets[preset].id : 'custom') + '.glb';
     a.click();
-    setTimeout(()=>URL.revokeObjectURL(a.href), 4000);
-  }, err => { document.getElementById('status').textContent = 'export failed: ' + err; },
-  { binary:true, onlyVisible:true });
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  }, err => { statusEl.textContent = 'export failed: ' + err; },
+  { binary: true, onlyVisible: true });
+}
+
+// a handle for the headless check: it drives the page through these, not internals
+window.__demo = {
+  setPreset: i => selectPreset(i),
+  set: (id, v) => { const el = document.getElementById(id); el.value = v;
+                    el.dispatchEvent(new Event('input', { bubbles: true })); },
+  zoom: d => { const dir = new THREE.Vector3().subVectors(camera.position, controls.target).normalize();
+               camera.position.copy(controls.target).addScaledVector(dir, d); controls.update(); },
+  aim: (x, y, z) => { controls.target.set(x, y, z); controls.update(); },
+  camera, controls, state: () => ({ preset, values, age, tone }),
+  bbox: () => {
+    const g = eyeGeo.attributes.position.array; let lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
+    for (let i = 0; i < g.length; i += 3) for (let c = 0; c < 3; c++) { lo[c] = Math.min(lo[c], g[i + c]); hi[c] = Math.max(hi[c], g[i + c]); }
+    return { lo, hi, headN: headGeo.attributes.position.count, eyeN: eyeGeo.attributes.position.count };
+  },
+  showEye: v => { if (eyeMesh) eyeMesh.visible = v; },
 };
 
-function loop(){ controls.update(); renderer.render(scene,camera); requestAnimationFrame(loop); }
+function loop() { controls.update(); renderer.render(scene, camera); requestAnimationFrame(loop); }
 resize(); loop();
 </script>
 </body>

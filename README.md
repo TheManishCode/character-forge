@@ -71,45 +71,45 @@ pigment skin material, the rig, and the animations.
 
 ## The head customiser demo (`demo/`)
 
-`demo/` is a second, separate demo: a single-page head customiser with six
-presets, five sliders and a GLB export. It is not the MakeHuman body above. It
-builds on Meta's **Momentum Human Rig** head.
+`demo/` is a single page: twelve people, fourteen characteristic sliders, a skin
+tone control and an age control, with GLB export. It is not the MakeHuman body
+above. It builds on Meta's **Momentum Human Rig** at LOD 0 (Apache 2.0,
+attribution in `ATTRIBUTION.md`).
 
-- `demo/character.glb` - the head mesh and the two eyeballs, vertex coloured, with
-  vertex normals and a material that states metalness 0.0 and roughness 0.95 (the
-  eyes 0.62). 8.25 MB, most of it normals: without them three.js shades the head
-  flat and the specular breaks into facets.
-- `demo/weights.bin` - five per-vertex weight fields (jaw, cheek, head scale, neck, nose).
-- `demo/presets.bin` - six preset deltas, each a full displacement of every vertex.
-- `demo/index.html` - the page: three.js from a CDN, six presets, five sliders, export.
+The page loads four kinds of data and does all the work in the browser:
 
-**What is ours:** the eye aperture (a boolean subtraction of two ellipsoids per
-eye, where the step between them is the lid thickness), the eyeballs and iris,
-the weight fields, the six preset identities (coefficient mixes of MHR's own 117
-identity directions), and the page.
+| file | what it is |
+| --- | --- |
+| `character.glb` | the head with the eye apertures cut, and the two eyeballs. Vertex normals, per-vertex colour, no textures. |
+| `weights.bin` | 14 weight fields per vertex, one byte each: how much each characteristic slider moves that vertex. |
+| `presets.bin` | one int16 delta per preset: the identity change only. The sliders carry the rest. |
+| `agefield.bin` | one int16 vector per vertex: how a face at age 1 differs from the same face at 0. |
+| `masks.bin` | six byte masks per vertex: two brow shapes, lips, lash line and lid crease, shade young, shade aged. |
+| `eyes.bin` | per-eye-vertex class (sclera, iris, pupil, limbal ring) and a shade multiplier. |
+| `manifest.json` | the field list with ranges and units, the skin ramp, the preset table, the eye placement. |
 
-**What is MHR's:** the base head and eyeball geometry, and the identity
-directions. Apache 2.0, Copyright Meta Platforms, Inc. and affiliates. The
-attribution is in `ATTRIBUTION.md`; the licence text is Apache 2.0, not MIT.
+Colour is per-vertex and computed live: the demo multiplies the shade and the
+masks by the skin tone, so one GLB renders every complexion from very pale to
+deep. Age blends the young shade into the aged one, which adds the creases and
+drops the tone.
 
-**What it is not:** there are no textures. Colour is per-vertex; the skin is matte
-and lit flat, so it reads as painted clay rather than skin. There is no hair in
-the demo. The eyes are separate meshes seated in the openings, not blended into
-the lids. It is a clean stylised head that can be reshaped and exported, not a
-photoreal face.
+### Rebuilding it
 
-**Known faults, inherited rather than rediscovered:**
+    python3 rig/build_demo.py --out ../character-forge/demo     # from character-studio
 
-- The upper lid margin is a thin strip of triangles; where it meets the sclera it
-  renders as a fine comb at close zoom. Fixing it means rebuilding the strip.
-- The sclera shows a little too much above the iris, so the eyes read slightly
-  wide.
-- The brow ridge and the lip line are shading only: a 5% and 7% darkening in
-  vertex colour. There is no brow or lash geometry.
+It needs the MHR LOD 0 release asset (`mhr-assets-v1-lod0.zip`, 105 MB, unzipped
+to `/tmp/lod0.npz`) and `shape_vectors.npy` extracted from it. The pipeline is
+`rig/face.py` (identity, fields, age, aperture, eyes, colour), `rig/presets.py`
+(the twelve people) and `rig/build_demo.py` (the assets above).
 
-**Running it:** it needs to be served as HTML, not opened through a raw-file
-viewer: the page uses ES modules. GitHub Pages is the intended host and is not
-enabled on this repository yet.
+### Checking it
+
+    python3 scripts/demo_check.py --demo demo --out /tmp/shots
+
+Serves the page, drives it in headless Chrome through its own controls, and
+writes one screenshot per preset and per slider, plus the exported GLB. The
+cloud browser cannot reach this machine's localhost, so this runs a local server
+and launches Chrome with `channel="chrome"` and `--enable-unsafe-swiftshader`.
 
 ## What this is not
 
