@@ -100,18 +100,25 @@ Promise.all([
 ]).then(([gltf, wbuf, pbuf]) => {
   const meshes = [];
   gltf.scene.traverse(o => { if (o.isMesh) meshes.push(o); });
-  meshes.sort((a,b)=> b.geometry.attributes.position.count - a.geometry.attributes.position.count);
-  headMesh = meshes[0]; eyeMesh = meshes[1];
-  headGeo = headMesh.geometry; eyeGeo = eyeMesh.geometry;
+  // the head is the mesh the weights belong to, not the biggest one: the two eyeballs
+  // together carry more vertices than the head
+  const wn = wbuf.byteLength / 4 / 5;
+  headMesh = meshes.find(m => m.geometry.attributes.position.count === wn);
+  if (!headMesh) {
+    meshes.sort((a,b)=> b.geometry.attributes.position.count - a.geometry.attributes.position.count);
+    headMesh = meshes[0];
+  }
+  eyeMesh = meshes.find(m => m !== headMesh) || null;
+  headGeo = headMesh.geometry; eyeGeo = eyeMesh ? eyeMesh.geometry : null;
   base = Float32Array.from(headGeo.attributes.position.array);
-  eyeBase = Float32Array.from(eyeGeo.attributes.position.array);
+  eyeBase = eyeGeo ? Float32Array.from(eyeGeo.attributes.position.array) : null;
   W = new Float32Array(wbuf);
   const n = base.length/3;
   if (W.length !== n*5) throw new Error('weight count mismatch: '+W.length+' vs '+(n*5));
   presets = new Float32Array(pbuf);
   if (presets.length !== 6*n*3) throw new Error('preset count mismatch');
-  headMesh.material.vertexColors = true; headMesh.material.metalness = 0; headMesh.material.roughness = 0.62;
-  eyeMesh.material.vertexColors = true; eyeMesh.material.metalness = 0; eyeMesh.material.roughness = 0.15;
+  headMesh.material.vertexColors = true; headMesh.material.metalness = 0; headMesh.material.roughness = 0.86;
+  if (eyeMesh) { eyeMesh.material.vertexColors = true; eyeMesh.material.metalness = 0; eyeMesh.material.roughness = 0.15; }
   scene.add(gltf.scene);
   const box = new THREE.Box3().setFromObject(headMesh);
   camera.position.set(0, 166, 62);
