@@ -220,7 +220,7 @@
    "sigma": 0.115,
    "gain": 0.9
   },
-  "gaze_up": 4.0,
+  "gaze_up": 1.0,
   "iris_angle": 0.565,
   "pupil_angle": 0.155,
   "base": [
