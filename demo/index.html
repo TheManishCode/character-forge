@@ -117,7 +117,7 @@ function lashGeometry(centres) {
         let len, dx, dy, dz, curl, w0;
         if (upper) {
           len = (0.34 + 0.26 * outer + 0.12 * rnd()) * mid;
-          dx = sgn * (0.20 + 0.18 * outer); dy = 0.40; dz = 0.90;
+          dx = sgn * (0.34 + 0.30 * outer); dy = 0.22; dz = 0.91;
           curl = 0.34 + 0.18 * rnd(); w0 = 0.018 * (0.8 + 0.4 * rnd());
         } else {
           len = (0.20 + 0.12 * outer + 0.06 * rnd()) * mid;
@@ -129,7 +129,7 @@ function lashGeometry(centres) {
         const my = c.cy + sy * L.out_ay * b * Math.sin(t);
         const q = Math.max(0, c.r * c.r - (mx - c.cx) * (mx - c.cx) - (my - c.cy) * (my - c.cy));
         const mz = c.cz + L.flat * Math.sqrt(q) + L.gap;
-        let px = mx, py = my + (rnd() - 0.5) * 0.05, pz = mz + 0.012 + (rnd() - 0.5) * 0.05;
+        let px = mx, py = my - 0.06 + (rnd() - 0.5) * 0.05, pz = mz + 0.012 + (rnd() - 0.5) * 0.05;
         const nn = Math.hypot(dx, dy, dz) || 1;
         let d = [dx / nn, dy / nn, dz / nn];
         const step = len / LASH_SEG;
