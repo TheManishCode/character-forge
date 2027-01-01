@@ -69,6 +69,35 @@ this repository, is everything done to it: the parameter-driven reshaping, the
 eye apertures and eyeballs, brows, lashes, the hair cut, the base layer, the
 pigment skin material, the rig, and the animations.
 
+## The head customiser demo (`demo/`)
+
+`demo/` is a second, separate demo: a single-page head customiser with six
+presets, five sliders and a GLB export. It is not the MakeHuman body above. It
+builds on Meta's **Momentum Human Rig** head.
+
+- `demo/character.glb` - the head mesh and the two eyeballs, vertex coloured.
+- `demo/weights.bin` - five per-vertex weight fields (jaw, cheek, head scale, neck, nose).
+- `demo/presets.bin` - six preset deltas, each a full displacement of every vertex.
+- `demo/index.html` - the page: three.js from a CDN, six presets, five sliders, export.
+
+**What is ours:** the eye aperture (a boolean subtraction of two ellipsoids per
+eye, where the step between them is the lid thickness), the eyeballs and iris,
+the weight fields, the six preset identities (coefficient mixes of MHR's own 117
+identity directions), and the page.
+
+**What is MHR's:** the base head and eyeball geometry, and the identity
+directions. Apache 2.0, Copyright Meta Platforms, Inc. and affiliates. The
+attribution is in `ATTRIBUTION.md`; the licence text is Apache 2.0, not MIT.
+
+**What it is not:** there are no textures. Colour is per-vertex and the skin
+reads as painted plastic. There is no hair in the demo. The eyes are separate
+meshes, not blended into the lids. It is a clean stylised head that can be
+reshaped and exported, not a photoreal face.
+
+**Running it:** it needs to be served as HTML, not opened through a raw-file
+viewer: the page uses ES modules. GitHub Pages is the intended host and is not
+enabled on this repository yet.
+
 ## What this is not
 
 **It is not photoreal, and it does not claim to be.** These are semi-realistic
@@ -139,5 +168,12 @@ materials of that build.
 
 ## Licence
 
-Code and generated geometry: MIT (see [LICENSE](LICENSE)). The bundled Inter font
-is SIL OFL 1.1. three.js is MIT. Nothing else ships in this repository.
+Split by what each part is:
+
+- **Code** (the library in `src/`, the pages, the generators): MIT, see [LICENSE](LICENSE).
+- **The head in `demo/`**: the base head geometry and the identity directions are
+  Meta's Momentum Human Rig, Apache 2.0, Copyright Meta Platforms, Inc. and
+  affiliates - see [ATTRIBUTION.md](ATTRIBUTION.md). Apache 2.0 applies to those
+  files and to the GLB built from them, not MIT.
+- **The MakeHuman body** in `public/base/`: CC0 1.0, as its own header states.
+- The bundled Inter font is SIL OFL 1.1. three.js is MIT.
