@@ -68,9 +68,17 @@ const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 
 scene.add(new THREE.HemisphereLight(0xf4efe9, 0x2b2320, 1.15));
-const key = new THREE.DirectionalLight(0xfff3e6, 2.0); key.position.set(-55, 130, 115); scene.add(key);
-const fill = new THREE.DirectionalLight(0xdfe2ea, 0.5); fill.position.set(115, 35, 65); scene.add(fill);
-const rim = new THREE.DirectionalLight(0xffffff, 0.45); rim.position.set(15, -35, -95); scene.add(rim);
+// The key sits 40 degrees to the left and 17 degrees above the face, aimed at the
+// head rather than at the origin, so the brow ridge, the nose, the cheekbone and
+// the lid crease all have somewhere to cast from. The fill is a quarter of it on
+// the other side. No rim light: the form has to read from the key alone.
+const faceTarget = new THREE.Object3D();
+faceTarget.position.set(0, 162, 12);
+scene.add(faceTarget);
+const key = new THREE.DirectionalLight(0xfff3e6, 2.0);
+key.position.set(-110, 215, 144); key.target = faceTarget; scene.add(key);
+const fill = new THREE.DirectionalLight(0xdfe2ea, 0.5);
+fill.position.set(104, 182, 132); fill.target = faceTarget; scene.add(fill);
 
 let M = null;                 // manifest
 let headGeo, eyeGeo, headMesh, eyeMesh, cornea = [];
@@ -154,11 +162,22 @@ Promise.all([
     oil[i] = oiliness(basePos[i * 3], basePos[i * 3 + 1], basePos[i * 3 + 2]);
   }
   headGeo.setAttribute('oil', new THREE.BufferAttribute(oil, 1));
+  // The lid crease and the lips get their own weights, so the shader can drive
+  // them from the light instead of leaving them baked into the vertex colours.
+  const crease = new Float32Array(n), lipw = new Float32Array(n);
+  if (MASKS.length >= n * 6) {
+    for (let i = 0; i < n; i++) {
+      crease[i] = MASKS[i * 6 + 3] / 255;
+      lipw[i] = MASKS[i * 6 + 2] / 255;
+    }
+  }
+  headGeo.setAttribute('crease', new THREE.BufferAttribute(crease, 1));
+  headGeo.setAttribute('lipw', new THREE.BufferAttribute(lipw, 1));
 
   headMesh.material.onBeforeCompile = shader => {
-    shader.vertexShader = 'attribute float oil;\nvarying float vOil;\nvarying vec3 vSkinPos;\n' + shader.vertexShader
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vOil = oil;\n  vSkinPos = position;');
-    shader.fragmentShader = 'varying float vOil;\nvarying vec3 vSkinPos;\n' + `
+    shader.vertexShader = 'attribute float oil;\nattribute float crease;\nattribute float lipw;\nvarying float vOil;\nvarying float vCrease;\nvarying float vLip;\nvarying vec3 vSkinPos;\n' + shader.vertexShader
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vOil = oil;\n  vCrease = crease;\n  vLip = lipw;\n  vSkinPos = position;');
+    shader.fragmentShader = 'varying float vOil;\nvarying float vCrease;\nvarying float vLip;\nvarying vec3 vSkinPos;\n' + `
       float hash13(vec3 p) {
         p = fract(p * 0.1031);
         p += dot(p, p.yzx + 33.33);
@@ -183,12 +202,21 @@ Promise.all([
           vec3 g = vec3(vnoise(q + vec3(e,0,0)) - n0,
                         vnoise(q + vec3(0,e,0)) - n0,
                         vnoise(q + vec3(0,0,e)) - n0);
-          normal = normalize(normal + (g - 0.5 * e) * 0.16 * (0.35 + 0.65 * vOil));
+          normal = normalize(normal + (g - 0.5 * e) * 0.12 * (0.35 + 0.65 * vOil));
         }`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        roughnessFactor = mix(roughnessFactor, 0.34, vLip * 0.8);`)
       .replace('#include <dithering_fragment>', `#include <dithering_fragment>
         {
           float rim = pow(1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0), 4.0);
           gl_FragColor.rgb += vec3(0.98, 0.86, 0.76) * rim * 0.05;
+          // the lid crease deepens when the key is across it and fades when the
+          // key looks into it, instead of being a fixed dark line
+          float lf = clamp(dot(normalize(normal), directionalLights[0].direction), 0.0, 1.0);
+          gl_FragColor.rgb *= mix(1.0, mix(0.42, 1.0, lf), vCrease);
+          // the lower lip turns under: darken where the lip faces away and down
+          float under = clamp(-normal.y, 0.0, 1.0);
+          gl_FragColor.rgb *= 1.0 - 0.32 * vLip * smoothstep(0.10, 0.70, under);
         }`);
   };
   headMesh.material.needsUpdate = true;
@@ -524,7 +552,7 @@ function apply() {
       // a wet rim at the globe's silhouette: real eyes glisten at the edge
       const nn = eyeGeo.attributes.normal.array;
       const nz = Math.abs(nn[j + 2]);
-      const wet = 0.13 * Math.pow(1 - nz, 6);
+      const wet = 0.04 * Math.pow(1 - nz, 6);
       ec[j] = Math.min(1, r * sh + sp + wet);
       ec[j + 1] = Math.min(1, g * sh + sp + wet);
       ec[j + 2] = Math.min(1, bl * sh + sp + wet);
