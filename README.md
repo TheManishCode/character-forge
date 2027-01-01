@@ -75,7 +75,10 @@ pigment skin material, the rig, and the animations.
 presets, five sliders and a GLB export. It is not the MakeHuman body above. It
 builds on Meta's **Momentum Human Rig** head.
 
-- `demo/character.glb` - the head mesh and the two eyeballs, vertex coloured.
+- `demo/character.glb` - the head mesh and the two eyeballs, vertex coloured, with
+  vertex normals and a material that states metalness 0.0 and roughness 0.95 (the
+  eyes 0.62). 8.25 MB, most of it normals: without them three.js shades the head
+  flat and the specular breaks into facets.
 - `demo/weights.bin` - five per-vertex weight fields (jaw, cheek, head scale, neck, nose).
 - `demo/presets.bin` - six preset deltas, each a full displacement of every vertex.
 - `demo/index.html` - the page: three.js from a CDN, six presets, five sliders, export.
@@ -89,10 +92,20 @@ identity directions), and the page.
 directions. Apache 2.0, Copyright Meta Platforms, Inc. and affiliates. The
 attribution is in `ATTRIBUTION.md`; the licence text is Apache 2.0, not MIT.
 
-**What it is not:** there are no textures. Colour is per-vertex and the skin
-reads as painted plastic. There is no hair in the demo. The eyes are separate
-meshes, not blended into the lids. It is a clean stylised head that can be
-reshaped and exported, not a photoreal face.
+**What it is not:** there are no textures. Colour is per-vertex; the skin is matte
+and lit flat, so it reads as painted clay rather than skin. There is no hair in
+the demo. The eyes are separate meshes seated in the openings, not blended into
+the lids. It is a clean stylised head that can be reshaped and exported, not a
+photoreal face.
+
+**Known faults, inherited rather than rediscovered:**
+
+- The upper lid margin is a thin strip of triangles; where it meets the sclera it
+  renders as a fine comb at close zoom. Fixing it means rebuilding the strip.
+- The sclera shows a little too much above the iris, so the eyes read slightly
+  wide.
+- The brow ridge and the lip line are shading only: a 5% and 7% darkening in
+  vertex colour. There is no brow or lash geometry.
 
 **Running it:** it needs to be served as HTML, not opened through a raw-file
 viewer: the page uses ES modules. GitHub Pages is the intended host and is not
