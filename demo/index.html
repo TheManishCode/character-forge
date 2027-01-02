@@ -503,7 +503,7 @@ Promise.all([
 
   scene.add(gltf.scene);
   browTex = new THREE.TextureLoader().load('brow-sheet.png');
-  browTex.anisotropy = 4;
+  browTex.anisotropy = 8;
   // no mipmaps: averaging a hair tile down to a mip level and then alpha-testing
   // it deletes most of the hairs, which is what made the lashes read as ticks
   browTex.generateMipmaps = false;
