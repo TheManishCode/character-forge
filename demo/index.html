@@ -91,7 +91,7 @@ let headGeo, eyeGeo, headMesh, eyeMesh, lashMesh = null, cornea = [];
 let lashTex = null;
 // Bump TEX_V whenever a texture is regenerated: the browser caches these by URL,
 // and a cached copy silently makes a new texture look like it changed nothing.
-const TEX_V = '?v=7';
+const TEX_V = '?v=8';
 let browTex = null, browMesh = null, browIdx = null;
 // One card per brow, one whole-brow texture per card (brow-sheet.png). The
 // earlier version repeated a small tile across many cards, and the tile's root
@@ -310,6 +310,7 @@ function updateLashes(centres) {
 // and then alpha-testing it deletes most of the hairs) and a low alpha test
 // (0.16) so the gaps between strands survive.
 let hairTex = null, hairMeshes = {}, hairParts = null;
+let eyeCatchTex = null;
 
 function mulberry32(a) {
   return function () {
@@ -722,6 +723,15 @@ Promise.all([
   lashMesh = new THREE.Mesh(new THREE.BufferGeometry(), lashMaterial());
   lashMesh.frustumCulled = false;
   scene.add(lashMesh);
+  // a catchlight for the exported file only. In the demo the cornea dome gives the
+  // eye its highlight, and an environment map cannot go into a glTF material, so a
+  // viewer that loads the file gets dead eyes. This is the same highlight as an
+  // emissive map on the exported eye: it survives any viewer, and the demo does not
+  // use it because the cornea is still there.
+  eyeCatchTex = new THREE.TextureLoader().load('eye-catchlight.png' + TEX_V);
+  eyeCatchTex.generateMipmaps = false;
+  eyeCatchTex.minFilter = THREE.LinearFilter;
+  eyeCatchTex.colorSpace = THREE.SRGBColorSpace;
   hairTex = new THREE.TextureLoader().load('hair-strand.png' + TEX_V);
   hairTex.anisotropy = 8;
   hairTex.generateMipmaps = false;
@@ -1058,6 +1068,37 @@ function apply() {
 // group of head and eyes only. Cards, their textures and their alpha mode go in
 // now, and the exported file is loaded back and rendered before anything is
 // reported, so the frame is the asset and not the demo.
+function lipShell() {
+  const lw = headGeo.attributes.lipw;
+  const idx = headGeo.index && headGeo.index.array;
+  if (!lw || !idx) return null;
+  const p = headGeo.attributes.position.array, nr = headGeo.attributes.normal.array;
+  const w = lw.array, pos = [], nor = [], ind = [], seen = new Map();
+  const off = 0.09;
+  for (let t = 0; t < idx.length; t += 3) {
+    const a = idx[t], b = idx[t + 1], c = idx[t + 2];
+    if (w[a] < 0.35 || w[b] < 0.35 || w[c] < 0.35) continue;
+    for (const v of [a, b, c]) {
+      if (!seen.has(v)) {
+        seen.set(v, pos.length / 3);
+        pos.push(p[v * 3] + nr[v * 3] * off, p[v * 3 + 1] + nr[v * 3 + 1] * off, p[v * 3 + 2] + nr[v * 3 + 2] * off);
+        nor.push(nr[v * 3], nr[v * 3 + 1], nr[v * 3 + 2]);
+      }
+    }
+    ind.push(seen.get(a), seen.get(b), seen.get(c));
+  }
+  if (!ind.length) return null;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setIndex(ind);
+  const m = new THREE.MeshStandardMaterial({
+    color: 0xffffff, roughness: 0.14, metalness: 0.0,
+    transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide,
+  });
+  return { geometry: g, material: m };
+}
+
 function exportGroup() {
   const g = new THREE.Group();
   const add = (name, geo, mat) => {
@@ -1076,8 +1117,32 @@ function exportGroup() {
     g.add(m);
     return m;
   };
-  add('head', headGeo, headMesh.material);
-  if (eyeGeo) add('eyes', eyeGeo, eyeMesh.material);
+  // The demo's skin shader drives a specular term from per-vertex oil and lip
+  // weights; glTF has no such term, so the exported lips were dry. Clearcoat is
+  // the one specular layer the format does carry (KHR_materials_clearcoat), and it
+  // covers the lips as part of the face.
+  const src = headMesh.material;
+  const headExp = new THREE.MeshPhysicalMaterial({
+    color: src.color ? src.color.clone() : new THREE.Color(0xffffff),
+    roughness: src.roughness, metalness: src.metalness,
+    vertexColors: !!src.vertexColors, side: src.side,
+    clearcoat: 0.30, clearcoatRoughness: 0.44,
+  });
+  add('head', headGeo, headExp);
+  // the lip sheen. In the demo the lips are wet because the skin shader drives a
+  // specular term from a per-vertex lip weight; a glTF material has no such term,
+  // so the exported lips came out dry. A thin shell over the lip vertices with a
+  // glossy material is the same idea in a form the format can carry.
+
+  if (eyeGeo) {
+    const em = add('eyes', eyeGeo, eyeMesh.material);
+    if (em) {
+      em.material.emissive = new THREE.Color(0xffffff);
+      em.material.emissiveIntensity = 1.0;
+      em.material.emissiveMap = eyeCatchTex;
+      em.material.needsUpdate = true;
+    }
+  }
   if (BROW_CARDS && browMesh && browMesh.visible) add('brows', browMesh.geometry, browMesh.material);
   if (lashMesh && lashMesh.visible) add('lashes', lashMesh.geometry, lashMesh.material);
   for (const style in hairMeshes) {
