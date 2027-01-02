@@ -4,13 +4,9 @@ A parametric 3D human character library that runs in the browser. A character is
 a small object of numbers, not a stored mesh: change a parameter and the body,
 face, hair and clothing are regenerated from scratch.
 
-- **Live demo (head customiser):**
-  https://raw.githack.com/TheManishCode/character-forge/gh-pages/index.html
-  First visit shows githack's "External Content Notice" with an "Open the page"
-  button, then the demo runs. The same files are on the `gh-pages` branch, ready
-  for GitHub Pages: the branch is pushed and Pages only needs to be switched on
-  in Settings, Pages, Source: branch `gh-pages`, folder `/`. It is off today
-  because the token used for the push has no Pages permission.
+- **Live demo (head customiser):** https://terminal.manishp.dev/character-forge/
+  GitHub Pages, serving the `gh-pages` branch at its root. To publish a demo
+  change, copy `demo/` over that branch; it is not built from `main`.
 - **Live demo (single-file build), viewable through htmlpreview:**
   https://htmlpreview.github.io/?https://raw.githubusercontent.com/TheManishCode/character-forge/main/demo.html
 - **Library source:** `src/core` (framework-free, no runtime dependencies except three.js)
