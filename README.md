@@ -4,12 +4,43 @@ A parametric 3D human character library that runs in the browser. A character is
 a small object of numbers, not a stored mesh: change a parameter and the body,
 face, hair and clothing are regenerated from scratch.
 
-- **Live demo:** the single-file build, viewable through htmlpreview:
+- **Live demo (head customiser):**
+  https://raw.githack.com/TheManishCode/character-forge/gh-pages/index.html
+  First visit shows githack's "External Content Notice" with an "Open the page"
+  button, then the demo runs. The same files are on the `gh-pages` branch, ready
+  for GitHub Pages: the branch is pushed and Pages only needs to be switched on
+  in Settings, Pages, Source: branch `gh-pages`, folder `/`. It is off today
+  because the token used for the push has no Pages permission.
+- **Live demo (single-file build), viewable through htmlpreview:**
   https://htmlpreview.github.io/?https://raw.githubusercontent.com/TheManishCode/character-forge/main/demo.html
-  (GitHub Pages is not serving this repository yet: the Pages URL returns 404,
-  and the deploy workflow has never produced a deployment.)
 - **Library source:** `src/core` (framework-free, no runtime dependencies except three.js)
 - **Demo:** `src/web` (vanilla TypeScript, no UI framework)
+
+## What is real, what is texture, what is faked
+
+This table covers the head customiser (`demo/index.html`), which is what the live
+link opens. It is deliberately unkind: these are the things a buyer will find.
+
+| Part | Real geometry | Texture | Faked, or absent | What a buyer notices |
+| --- | --- | --- | --- | --- |
+| Skull and face | yes, one mesh, 84,934 vertices, reshaped by 14 fields and 16 sliders | none | the female presets are the same male mesh driven by a field, not a second topology | the female heads read as male; the cheekbones and jaw are the male ones with a narrower setting |
+| Skin colour | per-vertex | none | the pigment model is baked to vertex colours, so there is no pore or freckle detail at any distance | smooth, clay-like skin in close-up; no texture to zoom into |
+| Skin shine | none | none | a shader patch in the demo (oil, lid crease and lip weights); the exported GLB carries a clearcoat layer instead | the GLB looks flatter than the demo; a viewer that ignores the clearcoat extension shows dry skin |
+| Eyes | yes, eyeball geometry plus lids | 1024x1024 iris and pupil, drawn in code | the wet highlight is an environment-mapped dome in the demo and a baked emissive spot in the export | eyes look right at head scale; up close the iris is flat and the highlight does not move with the light |
+| Brows | yes, one card per brow | 1024x512 whole-brow texture, drawn in code | nothing above the surface: a brow is a card, not hair | correct at head scale; at grazing angles and in close-up the card edge can be seen |
+| Lashes | yes, cards along the lid | atlas, alpha tested | not individual lashes | reads as a lash line at head scale; it is a fringe of cards |
+| Hair | yes, card geometry, about 83,000 vertices | procedural strand texture with clumps | only one short style, and only on the male presets; there is no long style in use and no hair on the female heads | the back of the head reads as grouped strokes rather than hair; there is nothing to style |
+| Lips | none | none | vertex colour plus the shader's lip term; the export uses clearcoat | lips are painted onto the skin, so there is no lip edge or volume change from any angle |
+| Ears | yes, part of the head mesh | none | no inner-ear detail beyond the base mesh | fine at head scale, simple in close-up |
+| Neck and shoulders | yes, cut at the base | none | the body is not there | the model ends at the collarbone; this is a head, not a character |
+| Inside of the mouth, teeth, tongue | none | none | absent | the mouth is closed; it cannot open |
+| Rig, skeleton, blendshapes | none | none | absent from this build | nothing can be animated; a buyer who wants a game character has to rig it |
+| Lighting and camera | none | none | demo-only: the GLB carries no lights and no camera | the file looks different in every viewer |
+| Export | 15.0 MB binary GLB, 168,920 triangles for the head alone | four embedded PNGs | the demo's scene, lighting and tone mapping are not in the file | heavy for web delivery; fine for a desktop viewer |
+
+In one line: the head shape is real geometry, the eyes are real geometry, the
+brows, lashes and hair are cards with drawn textures, the skin and lips are
+painted, and the female half, the body, the rig and the mouth do not exist yet.
 
 ## What it actually does
 
