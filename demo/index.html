@@ -398,7 +398,22 @@ function buildHair(bp, bn, n, style, seed) {
   // sheet of strands radiating from the crown
   const LAYERS = long ? 3 : 2;
 
-  for (const a of cells.values()) {
+  // clumps: a few cards near each other share a direction and a length, so the
+  // mass gathers into locks instead of reading as independent ribbons meeting at
+  // different heights (that is what made the back look like brush strokes)
+  const clumps = new Map();
+  const clumpOf = (key) => {
+    const kk = key.split(',').map(Number);
+    const ck = Math.floor(kk[0] / 2) + ',' + Math.floor(kk[1] / 2);
+    let c = clumps.get(ck);
+    if (!c) {
+      c = { jx: (rng() - 0.5) * 0.55, jz: (rng() - 0.5) * 0.55, dL: 0.75 + 0.55 * rng() };
+      clumps.set(ck, c);
+    }
+    return c;
+  };
+  for (const [key, a] of cells) {
+    const cl = clumpOf(key);
     const r = a[Math.floor(rng() * a.length)];
     let px = bp[r * 3], py = bp[r * 3 + 1], pz = bp[r * 3 + 2];
     // coverage: how far inside the hair region the root sits. Near an edge the
@@ -411,7 +426,7 @@ function buildHair(bp, bn, n, style, seed) {
     fx = fx * (1 - wx) + down[0] * wx; fy = fy * (1 - wx) + down[1] * wx; fz = fz * (1 - wx) + down[2] * wx;
     if (pz > 3.0) { fx = 0; fy = -0.10; fz = -1; }
     let fl = Math.hypot(fx, fy, fz) || 1; fx /= fl; fy /= fl; fz /= fl;
-    let L = long ? 15.0 + 4.0 * rng() : 5.5 + 1.5 * rng();
+    let L = (long ? 15.0 : 5.5) + (long ? 4.0 : 1.5) * cl.dL;
     if (pz > 2.0) L = Math.min(L, 3.0);
     if (pz < 0) L *= 1.15;
     let hw0 = long ? 0.42 + 0.16 * rng() : 0.34 + 0.14 * rng();
@@ -420,7 +435,7 @@ function buildHair(bp, bn, n, style, seed) {
     if (pz > 2.0) hw0 *= 1.45;
     const liftMax = long ? 0.40 : 0.28;
     const u0 = rng() * 0.86, du = 0.12;
-    const jx = (rng() - 0.5) * 0.18, jz = (rng() - 0.5) * 0.18;
+    const jx = cl.jx + (rng() - 0.5) * 0.10, jz = cl.jz + (rng() - 0.5) * 0.10;
 
     const nLayers = LAYERS + (pz > 2.0 ? 1 : 0);
     for (let layer = 0; layer < nLayers; layer++) {
@@ -1201,6 +1216,30 @@ window.__demo = {
   },
   showEye: v => { if (eyeMesh) eyeMesh.visible = v; },
   pause: v => { window.__paused = v; },
+  // does every card still sit on the head it was built from? Each hair vertex was
+  // built as its base vertex plus an offset, so after any deformation the same
+  // relation must still hold. A card that stopped following shows up as error.
+  hairFit: () => {
+    const out = {};
+    for (const style in hairMeshes) {
+      const part = hairParts[style], m = hairMeshes[style];
+      if (!part || !m) continue;
+      const hp = m.geometry.attributes.position.array, bp = headGeo.attributes.position.array;
+      let max = 0, sum = 0, cnt = 0;
+      for (let i = 0; i < part.nbr.length; i++) {
+        const j = part.nbr[i] * 3, o = i * 3;
+        const dx = hp[o] - (bp[j] + part.off[o]);
+        const dy = hp[o + 1] - (bp[j + 1] + part.off[o + 1]);
+        const dz = hp[o + 2] - (bp[j + 2] + part.off[o + 2]);
+        const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        if (d > max) max = d;
+        sum += d; cnt++;
+      }
+      out[style] = { visible: m.visible, verts: cnt, maxErr: +max.toFixed(4), meanErr: +(sum / cnt).toFixed(4) };
+    }
+    return out;
+  },
+  sliderIds: () => Array.from(document.querySelectorAll('input[type=range]')).map(e => e.id),
   // headless export: hand the GLB back as base64 plus what went into it
   exportBase64: () => new Promise(res => exportBinary(buf => {
     const b = new Uint8Array(buf);
