@@ -91,7 +91,7 @@ let headGeo, eyeGeo, headMesh, eyeMesh, lashMesh = null, cornea = [];
 let lashTex = null;
 // Bump TEX_V whenever a texture is regenerated: the browser caches these by URL,
 // and a cached copy silently makes a new texture look like it changed nothing.
-const TEX_V = '?v=5';
+const TEX_V = '?v=7';
 let browTex = null, browMesh = null, browIdx = null;
 // One card per brow, one whole-brow texture per card (brow-sheet.png). The
 // earlier version repeated a small tile across many cards, and the tile's root
@@ -359,24 +359,29 @@ function buildHair(bp, bn, n, style, seed) {
   const long = style === 'long';
   let ytop = -1e9;
   for (let i = 0; i < n; i++) if (bp[i * 3 + 1] > ytop) ytop = bp[i * 3 + 1];
-  // the hairline sits 5.6 below the crown, with a temple recess either side.
-  // The old constant (13 below the crown) landed under the brows, which is what
-  // put hair cards across the eyes: a hairline has to be measured on this head,
-  // not carried over from another one.
   const ssx = (v, a, b) => { const u = Math.min(1, Math.max(0, (v - a) / (b - a))); return u * u * (3 - 2 * u); };
   // crown minus 5.6, a temple recess at 4.6, and the sides drop 3 cm so the hair
   // covers the cranium down to above the ear instead of sitting on top as a cap
   const yline = x => (ytop - 5.6) - 0.45 * Math.exp(-Math.pow(x / 1.5, 2))
     + 0.85 * Math.exp(-Math.pow((Math.abs(x) - 4.6) / 1.6, 2)) - 3.0 * ssx(Math.abs(x), 4.5, 8.0);
+  // One boundary, blended through the temple. The old version asked for a higher
+  // line wherever z > 3, which put a hard step at that plane: the vertical edge at
+  // each temple. The front requirement now fades in across z = 1 to 3.5.
+  const lower = (x, z) => {
+    const side = z < -1.0 ? yline(x) - 4.0 : yline(x) + 0.10;
+    return side + (yline(x) + 0.75 - side) * ssx(z, 1.0, 3.5);
+  };
 
-  // even roots in (azimuth, elevation), one per cell, so no clump and no bald patch
-  const idx = [], kb = 0.038, eb = 0.026, cells = new Map();
+  // even roots in (azimuth, elevation), one candidate per cell
+  const kb = 0.038, eb = 0.026, cells = new Map();
   for (let i = 0; i < n; i++) {
     const x = bp[i * 3], y = bp[i * 3 + 1], z = bp[i * 3 + 2];
-    // back of the skull takes hair lower than the front does, so the nape is
-    // covered and the forehead is not
-    const lim = z < -1.0 ? yline(x) - 4.0 : yline(x) + 0.10;
-    if (!((y > lim && z <= 3.0) || (y > yline(x) + 0.75 && z > 3.0) || (y > 151.0 && z <= 0.5))) continue;
+    // Roots are accepted over a band that reaches below the boundary. The card's
+    // own root fade is what makes the edge: roots below the line start invisible
+    // and fade in, so the hairline is a stagger of different start heights rather
+    // than a row of card ends cut on the boundary line.
+    const lim = lower(x, z);
+    if (!((y > lim - 3.2) || (y > 151.0 && z <= 0.5))) continue;
     const dy = y - 157.0, r = Math.sqrt(x * x + dy * dy + z * z) || 1;
     const el = Math.asin(Math.max(-1, Math.min(1, dy / r))), az = Math.atan2(z, x);
     const k = Math.floor(az / kb) + ',' + Math.floor(el / eb);
@@ -387,65 +392,81 @@ function buildHair(bp, bn, n, style, seed) {
   const nearest = vertexLookup(bp, n);
   const pos = [], uv = [], nbr = [], off = [], tri = [];
   const down = [0, -1, -0.45], back = [0, -0.15, -1];
+  // two layers for a short cut, three for a long one: the back layer is the mass,
+  // the front layers are shorter and lifted, so the cap has depth instead of one
+  // sheet of strands radiating from the crown
+  const LAYERS = long ? 3 : 2;
 
   for (const a of cells.values()) {
     const r = a[Math.floor(rng() * a.length)];
     let px = bp[r * 3], py = bp[r * 3 + 1], pz = bp[r * 3 + 2];
-    // stagger the root by a few tenths of a millimetre along the scalp, so no two
-    // neighbouring cards start at the same height and the fade below reads as a
-    // broken line rather than a ruled one
-    {
-      const dy = 0.15 + 0.55 * rng();
-      const j0 = nearest(px, py, pz);
-      if (j0 >= 0) {
-        px += bn[j0 * 3] * 0.0;
-        py += dy;
-      }
-    }
+    // coverage: how far inside the hair region the root sits. Near an edge the
+    // root is accepted less often and its card is shorter, so the boundary is a
+    // thinning of the mass, not a line of card ends (that was the temple step-outs
+    // and the straight nape cut)
+
     const wz = Math.min(1, Math.max(0, (2.0 - pz) / 10.0)), wx = Math.min(1, Math.max(0, (Math.abs(px) - 4.0) / 3.0));
     let fx = back[0] * (1 - wz) + down[0] * wz, fy = back[1] * (1 - wz) + down[1] * wz, fz = back[2] * (1 - wz) + down[2] * wz;
     fx = fx * (1 - wx) + down[0] * wx; fy = fy * (1 - wx) + down[1] * wx; fz = fz * (1 - wx) + down[2] * wx;
     if (pz > 3.0) { fx = 0; fy = -0.10; fz = -1; }
     let fl = Math.hypot(fx, fy, fz) || 1; fx /= fl; fy /= fl; fz /= fl;
     let L = long ? 15.0 + 4.0 * rng() : 5.5 + 1.5 * rng();
-    if (pz > 3.0) L = Math.min(L, 5.0);
+    if (pz > 2.0) L = Math.min(L, 3.0);
     if (pz < 0) L *= 1.15;
-    const K = 8, step = L / K, hw0 = long ? 0.42 + 0.16 * rng() : 0.34 + 0.14 * rng();
+    let hw0 = long ? 0.42 + 0.16 * rng() : 0.34 + 0.14 * rng();
+    // over the forehead the cards stand apart and show skin between them, which is
+    // what read as a comb: wider ribbons and one more layer close the fringe
+    if (pz > 2.0) hw0 *= 1.45;
     const liftMax = long ? 0.40 : 0.28;
-    // each card shows a slice of the strand tile, not the whole 52-strand width
     const u0 = rng() * 0.86, du = 0.12;
-    const rows = [];
-    for (let k = 0; k <= K; k++) {
-      const t = k / K, j = nearest(px, py, pz);
-      if (j < 0) break;
-      if (k > 0 && pz > 1.0 && py < yline(px) + 0.55) break;
-      const nx = bn[j * 3], ny = bn[j * 3 + 1], nz = bn[j * 3 + 2];
-      const d = fx * nx + fy * ny + fz * nz;
-      let tx = fx - d * nx, ty = fy - d * ny, tz = fz - d * nz;
-      const tl = Math.hypot(tx, ty, tz) || 1; tx /= tl; ty /= tl; tz /= tl;
-      if (k > 0) { px += tx * step; py += ty * step; pz += tz * step; }
-      const lift = 0.22 + liftMax * sm(t, 0.0, 0.62);
-      const cx = px + nx * lift, cy = py + ny * lift, cz = pz + nz * lift;
-      let sx = ny * tz - nz * ty, sy = nz * tx - nx * tz, sz = nx * ty - ny * tx;
-      const sl = Math.hypot(sx, sy, sz) || 1; sx /= sl; sy /= sl; sz /= sl;
-      const hw = hw0 * Math.pow(1 - t, 0.65) + 0.05;
-      rows.push([j, [cx - sx * hw, cy - sy * hw, cz - sz * hw], [cx + sx * hw, cy + sy * hw, cz + sz * hw], t]);
-      fx = 0.82 * fx + 0.18 * tx; fy = 0.82 * fy + 0.18 * ty; fz = 0.82 * fz + 0.18 * tz;
-      fl = Math.hypot(fx, fy, fz) || 1; fx /= fl; fy /= fl; fz /= fl;
-    }
-    if (rows.length < 3) continue;
-    const base = pos.length / 3;
-    for (const [j, a1, a2, t] of rows) {
-      for (const v of [a1, a2]) {
-        pos.push(v[0], v[1], v[2]);
-        off.push(v[0] - bp[j * 3], v[1] - bp[j * 3 + 1], v[2] - bp[j * 3 + 2]);
-        nbr.push(j);
+    const jx = (rng() - 0.5) * 0.18, jz = (rng() - 0.5) * 0.18;
+
+    const nLayers = LAYERS + (pz > 2.0 ? 1 : 0);
+    for (let layer = 0; layer < nLayers; layer++) {
+      const lt = layer / Math.max(1, nLayers - 1);
+      let qx = px, qy = py + 0.15 + 0.55 * rng(), qz = pz;
+      let lx = fx + jx * lt, ly = fy, lz = fz + jz * lt;
+      let ll = Math.hypot(lx, ly, lz) || 1; lx /= ll; ly /= ll; lz /= ll;
+      const Ll = L * (1.0 - 0.22 * lt) * (0.85 + 0.3 * rng());
+      const K = 8, step = Ll / K;
+      const hw = hw0 * (1.0 - 0.20 * lt);
+      const liftAdd = 0.30 * lt;
+      const rows = [];
+      for (let k = 0; k <= K; k++) {
+        const t = k / K, j = nearest(qx, qy, qz);
+        if (j < 0) break;
+        if (k > 0 && qz > 1.0 && qy < yline(qx) + 0.55) break;
+        const nx = bn[j * 3], ny = bn[j * 3 + 1], nz = bn[j * 3 + 2];
+        const d = lx * nx + ly * ny + lz * nz;
+        let tx = lx - d * nx, ty = ly - d * ny, tz = lz - d * nz;
+        const tl = Math.hypot(tx, ty, tz) || 1; tx /= tl; ty /= tl; tz /= tl;
+        if (k > 0) { qx += tx * step; qy += ty * step; qz += tz * step; }
+        const lift = 0.22 + liftAdd + liftMax * sm(t, 0.0, 0.62);
+        const cx = qx + nx * lift, cy = qy + ny * lift, cz = qz + nz * lift;
+        let sx = ny * tz - nz * ty, sy = nz * tx - nx * tz, sz = nx * ty - ny * tx;
+        const sl = Math.hypot(sx, sy, sz) || 1; sx /= sl; sy /= sl; sz /= sl;
+        // taper the root as well as the tip. A card that starts at full width ends
+        // in a blunt end, and a band of blunt ends on the hairline is the row of
+        // teeth; a root that comes to a point has no end to see.
+        const w = hw * Math.pow(1 - t, 0.65) * (0.20 + 0.80 * Math.min(1, t / 0.22)) + 0.03;
+        rows.push([j, [cx - sx * w, cy - sy * w, cz - sz * w], [cx + sx * w, cy + sy * w, cz + sz * w], t]);
+        lx = 0.82 * lx + 0.18 * tx; ly = 0.82 * ly + 0.18 * ty; lz = 0.82 * lz + 0.18 * tz;
+        ll = Math.hypot(lx, ly, lz) || 1; lx /= ll; ly /= ll; lz /= ll;
       }
-      uv.push(u0, t, u0 + du, t);
-    }
-    for (let k = 0; k < rows.length - 1; k++) {
-      const i0 = base + 2 * k;
-      tri.push(i0, i0 + 2, i0 + 1, i0 + 1, i0 + 2, i0 + 3);
+      if (rows.length < 3) continue;
+      const base = pos.length / 3;
+      for (const [j, a1, a2, t] of rows) {
+        for (const v of [a1, a2]) {
+          pos.push(v[0], v[1], v[2]);
+          off.push(v[0] - bp[j * 3], v[1] - bp[j * 3 + 1], v[2] - bp[j * 3 + 2]);
+          nbr.push(j);
+        }
+        uv.push(u0, t, u0 + du, t);
+      }
+      for (let k = 0; k < rows.length - 1; k++) {
+        const i0 = base + 2 * k;
+        tri.push(i0, i0 + 2, i0 + 1, i0 + 1, i0 + 2, i0 + 3);
+      }
     }
   }
   return { pos: new Float32Array(pos), uv: new Float32Array(uv), nbr: new Int32Array(nbr), off: new Float32Array(off), tri: new Uint32Array(tri) };
@@ -909,6 +930,18 @@ function apply() {
     const m0 = MASKS[i * 6] / 255, m1 = MASKS[i * 6 + 1] / 255, m2 = MASKS[i * 6 + 2] / 255,
           m3 = MASKS[i * 6 + 3] / 255, m4 = MASKS[i * 6 + 4] / 255, m5 = MASKS[i * 6 + 5] / 255;
     let shade = m4 * (1 - aAge) + m5 * aAge;
+    // Scalp under the hair. The cards are thin ribbons and a short cut always
+    // leaves slivers of skin between them; bare skin there is the bright grain the
+    // hairline reads as. The scalp above the hairline is shaded dark instead, so a
+    // gap is a shadow between hairs, and the boundary is soft because the tint is
+    // a gradient. Off on the female presets, which carry no hair.
+    const hairOn = preset >= 0 && !/\bwoman\b|\bfemale\b/.test(M.presets[preset].label || '');
+    if (hairOn) {
+      const ax = Math.abs(x);
+      const hl = 157.0 - 1.0 - 3.0 * (() => { const u = Math.min(1, Math.max(0, (ax - 4.5) / 3.5)); return u * u * (3 - 2 * u); })();
+      const u2 = Math.min(1, Math.max(0, (y - hl) / 3.5));
+      shade *= 1 - 0.70 * (u2 * u2 * (3 - 2 * u2));
+    }
     // the cards carry the hairs; the vertex shade is only the soft base under them
     // with the card on, the vertex shading is only the shadow under the hairs;
     // at full strength the two read as two brows, one above the other
