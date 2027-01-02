@@ -294,6 +294,176 @@ function updateLashes(centres) {
   lashMesh.geometry = g;
 }
 
+
+// ------------------------------------------------------------------- hair
+// Alpha-tested cards on the scalp: one ribbon per root, the strands live in the
+// texture, the card only carries them. Built once in base space against the base
+// mesh, then carried by the deformed surface, so a preset change moves the hair
+// with the skull instead of rebuilding it.
+// Two rules from the lashes hold here: no mipmaps (averaging a hair tile down
+// and then alpha-testing it deletes most of the hairs) and a low alpha test
+// (0.16) so the gaps between strands survive.
+let hairTex = null, hairMeshes = {}, hairParts = null;
+
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+
+function hairMaterial() {
+  return new THREE.MeshStandardMaterial({
+    map: hairTex, alphaTest: 0.16, transparent: false,
+    color: 0xffffff, roughness: 0.78, metalness: 0.0, side: THREE.DoubleSide,
+  });
+}
+
+// nearest base vertex, on a 2 cm grid: the cards follow the surface, they are
+// not cut from a fixed shell, so the scalp's own shape carries them
+function vertexLookup(bp, n) {
+  const cs = 2.0, g = new Map(), key = (x, y, z) => x + ',' + y + ',' + z;
+  for (let i = 0; i < n; i++) {
+    const k = key(Math.floor(bp[i * 3] / cs), Math.floor(bp[i * 3 + 1] / cs), Math.floor(bp[i * 3 + 2] / cs));
+    let a = g.get(k);
+    if (!a) { a = []; g.set(k, a); }
+    a.push(i);
+  }
+  return (x, y, z) => {
+    let best = -1, bd = 1e9;
+    const cx = Math.floor(x / cs), cy = Math.floor(y / cs), cz = Math.floor(z / cs);
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) {
+      const a = g.get(key(cx + dx, cy + dy, cz + dz));
+      if (!a) continue;
+      for (const i of a) {
+        const j = i * 3, ax = bp[j] - x, ay = bp[j + 1] - y, az = bp[j + 2] - z;
+        const d = ax * ax + ay * ay + az * az;
+        if (d < bd) { bd = d; best = i; }
+      }
+    }
+    return best;
+  };
+}
+
+function buildHair(bp, bn, n, style, seed) {
+  const rng = mulberry32(seed);
+  const sm = (t, a, b) => { const u = Math.min(1, Math.max(0, (t - a) / (b - a))); return u * u * (3 - 2 * u); };
+  const long = style === 'long';
+  let ytop = -1e9;
+  for (let i = 0; i < n; i++) if (bp[i * 3 + 1] > ytop) ytop = bp[i * 3 + 1];
+  // the hairline sits 5.6 below the crown, with a temple recess either side.
+  // The old constant (13 below the crown) landed under the brows, which is what
+  // put hair cards across the eyes: a hairline has to be measured on this head,
+  // not carried over from another one.
+  const ssx = (v, a, b) => { const u = Math.min(1, Math.max(0, (v - a) / (b - a))); return u * u * (3 - 2 * u); };
+  // crown minus 5.6, a temple recess at 4.6, and the sides drop 3 cm so the hair
+  // covers the cranium down to above the ear instead of sitting on top as a cap
+  const yline = x => (ytop - 5.6) - 0.45 * Math.exp(-Math.pow(x / 1.5, 2))
+    + 0.85 * Math.exp(-Math.pow((Math.abs(x) - 4.6) / 1.6, 2)) - 3.0 * ssx(Math.abs(x), 4.5, 8.0);
+
+  // even roots in (azimuth, elevation), one per cell, so no clump and no bald patch
+  const idx = [], kb = 0.038, eb = 0.026, cells = new Map();
+  for (let i = 0; i < n; i++) {
+    const x = bp[i * 3], y = bp[i * 3 + 1], z = bp[i * 3 + 2];
+    // back of the skull takes hair lower than the front does, so the nape is
+    // covered and the forehead is not
+    const lim = z < -1.0 ? yline(x) - 4.0 : yline(x) + 0.10;
+    if (!((y > lim && z <= 3.0) || (y > yline(x) + 0.75 && z > 3.0) || (y > 151.0 && z <= 0.5))) continue;
+    const dy = y - 157.0, r = Math.sqrt(x * x + dy * dy + z * z) || 1;
+    const el = Math.asin(Math.max(-1, Math.min(1, dy / r))), az = Math.atan2(z, x);
+    const k = Math.floor(az / kb) + ',' + Math.floor(el / eb);
+    let a = cells.get(k);
+    if (!a) { a = []; cells.set(k, a); }
+    a.push(i);
+  }
+  const nearest = vertexLookup(bp, n);
+  const pos = [], uv = [], nbr = [], off = [], tri = [];
+  const down = [0, -1, -0.45], back = [0, -0.15, -1];
+
+  for (const a of cells.values()) {
+    const r = a[Math.floor(rng() * a.length)];
+    let px = bp[r * 3], py = bp[r * 3 + 1], pz = bp[r * 3 + 2];
+    // a root that lands near the hairline is dropped onto the hairline curve.
+    // Roots sit on discrete vertices, so without this the edge is a staircase of
+    // card ends at whatever height the nearest vertex happened to be.
+    if (py - yline(px) < 1.6) py = yline(px) + 0.15;
+    const wz = Math.min(1, Math.max(0, (2.0 - pz) / 10.0)), wx = Math.min(1, Math.max(0, (Math.abs(px) - 4.0) / 3.0));
+    let fx = back[0] * (1 - wz) + down[0] * wz, fy = back[1] * (1 - wz) + down[1] * wz, fz = back[2] * (1 - wz) + down[2] * wz;
+    fx = fx * (1 - wx) + down[0] * wx; fy = fy * (1 - wx) + down[1] * wx; fz = fz * (1 - wx) + down[2] * wx;
+    if (pz > 3.0) { fx = 0; fy = -0.10; fz = -1; }
+    let fl = Math.hypot(fx, fy, fz) || 1; fx /= fl; fy /= fl; fz /= fl;
+    let L = long ? 15.0 + 4.0 * rng() : 5.5 + 1.5 * rng();
+    if (pz > 3.0) L = Math.min(L, 5.0);
+    if (pz < 0) L *= 1.15;
+    const K = 8, step = L / K, hw0 = long ? 0.42 + 0.16 * rng() : 0.34 + 0.14 * rng();
+    const liftMax = long ? 0.40 : 0.28;
+    // each card shows a slice of the strand tile, not the whole 52-strand width
+    const u0 = rng() * 0.86, du = 0.12;
+    const rows = [];
+    for (let k = 0; k <= K; k++) {
+      const t = k / K, j = nearest(px, py, pz);
+      if (j < 0) break;
+      if (k > 0 && pz > 1.0 && py < yline(px) + 0.55) break;
+      const nx = bn[j * 3], ny = bn[j * 3 + 1], nz = bn[j * 3 + 2];
+      const d = fx * nx + fy * ny + fz * nz;
+      let tx = fx - d * nx, ty = fy - d * ny, tz = fz - d * nz;
+      const tl = Math.hypot(tx, ty, tz) || 1; tx /= tl; ty /= tl; tz /= tl;
+      if (k > 0) { px += tx * step; py += ty * step; pz += tz * step; }
+      const lift = 0.10 + liftMax * sm(t, 0.0, 0.62);
+      const cx = px + nx * lift, cy = py + ny * lift, cz = pz + nz * lift;
+      let sx = ny * tz - nz * ty, sy = nz * tx - nx * tz, sz = nx * ty - ny * tx;
+      const sl = Math.hypot(sx, sy, sz) || 1; sx /= sl; sy /= sl; sz /= sl;
+      const hw = hw0 * Math.pow(1 - t, 0.65) + 0.05;
+      rows.push([j, [cx - sx * hw, cy - sy * hw, cz - sz * hw], [cx + sx * hw, cy + sy * hw, cz + sz * hw], t]);
+      fx = 0.82 * fx + 0.18 * tx; fy = 0.82 * fy + 0.18 * ty; fz = 0.82 * fz + 0.18 * tz;
+      fl = Math.hypot(fx, fy, fz) || 1; fx /= fl; fy /= fl; fz /= fl;
+    }
+    if (rows.length < 3) continue;
+    const base = pos.length / 3;
+    for (const [j, a1, a2, t] of rows) {
+      for (const v of [a1, a2]) {
+        pos.push(v[0], v[1], v[2]);
+        off.push(v[0] - bp[j * 3], v[1] - bp[j * 3 + 1], v[2] - bp[j * 3 + 2]);
+        nbr.push(j);
+      }
+      uv.push(u0, t, u0 + du, t);
+    }
+    for (let k = 0; k < rows.length - 1; k++) {
+      const i0 = base + 2 * k;
+      tri.push(i0, i0 + 2, i0 + 1, i0 + 1, i0 + 2, i0 + 3);
+    }
+  }
+  return { pos: new Float32Array(pos), uv: new Float32Array(uv), nbr: new Int32Array(nbr), off: new Float32Array(off), tri: new Uint32Array(tri) };
+}
+
+function hairGeometry(part) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(part.pos.slice(), 3));
+  g.setAttribute('uv', new THREE.BufferAttribute(part.uv, 2));
+  g.setIndex(new THREE.BufferAttribute(part.tri, 1));
+  return g;
+}
+
+// carry the cards: each hair vertex is its base vertex's own displacement plus
+// the offset it was authored at, so the hair moves with the skull and the scalp
+function updateHair(pos) {
+  if (!hairParts) return;
+  for (const style in hairMeshes) {
+    const m = hairMeshes[style], part = hairParts[style];
+    const a = m.geometry.attributes.position.array;
+    for (let i = 0; i < part.nbr.length; i++) {
+      const j = part.nbr[i] * 3, k = i * 3;
+      a[k] = pos[j] + part.off[k];
+      a[k + 1] = pos[j + 1] + part.off[k + 1];
+      a[k + 2] = pos[j + 2] + part.off[k + 2];
+    }
+    m.geometry.attributes.position.needsUpdate = true;
+    m.geometry.computeVertexNormals();
+  }
+}
+
 let basePos, eyeBase, eyeSide, eyeSpec;
 let W, PRESETS, AGE, MASKS, EYES;
 let preset = -1;
@@ -518,6 +688,23 @@ Promise.all([
   lashMesh = new THREE.Mesh(new THREE.BufferGeometry(), lashMaterial());
   lashMesh.frustumCulled = false;
   scene.add(lashMesh);
+  hairTex = new THREE.TextureLoader().load('hair-strand.png');
+  hairTex.anisotropy = 8;
+  hairTex.generateMipmaps = false;
+  hairTex.minFilter = THREE.LinearFilter;
+  hairTex.flipY = false;
+  hairTex.colorSpace = THREE.SRGBColorSpace;
+  hairParts = {
+    short: buildHair(basePos, headGeo.attributes.normal.array, n, 'short', 11),
+    long: buildHair(basePos, headGeo.attributes.normal.array, n, 'long', 12),
+  };
+  for (const style in hairParts) {
+    const m = new THREE.Mesh(hairGeometry(hairParts[style]), hairMaterial());
+    m.frustumCulled = false;
+    m.renderOrder = 2;
+    scene.add(m);
+    hairMeshes[style] = m;
+  }
   camera.position.set(0, 166, 62);
   controls.target.set(0, 162, 0); controls.update();
   resize();
@@ -756,6 +943,12 @@ function apply() {
     });
     updateLashes(centres);
     updateBrows(centres, pos, headGeo.attributes.normal.array, preset + 1);
+    {
+      const lab = preset >= 0 ? (M.presets[preset].label || '') : '';
+      const want = /\bwoman\b|\bfemale\b/.test(lab) ? 'long' : 'short';
+      for (const st in hairMeshes) hairMeshes[st].visible = (st === want);
+      updateHair(pos);
+    }
     for (let e = 0; e < 2; e++) {
       const c = centres[e];
       cornea[e].position.set(c.cx, c.cy, c.cz);
