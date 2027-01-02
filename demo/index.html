@@ -1053,32 +1053,55 @@ function apply() {
 }
 
 // ---------------------------------------------------------------- export
-function doExport() {
+// Everything that is on screen goes into the file, not just the head. The panel
+// said "Export as GLB" and the hair and brows were not in it: the export built a
+// group of head and eyes only. Cards, their textures and their alpha mode go in
+// now, and the exported file is loaded back and rendered before anything is
+// reported, so the frame is the asset and not the demo.
+function exportGroup() {
   const g = new THREE.Group();
-  const hg = new THREE.BufferGeometry();
-  hg.setAttribute('position', headGeo.attributes.position.clone());
-  hg.setAttribute('color', headGeo.attributes.color.clone());
-  if (headGeo.index) hg.setIndex(headGeo.index.clone());
-  hg.computeVertexNormals();
-  const hm = new THREE.Mesh(hg, headMesh.material.clone());
-  g.add(hm);
-  if (eyeGeo) {
-    const eg = new THREE.BufferGeometry();
-    eg.setAttribute('position', eyeGeo.attributes.position.clone());
-    eg.setAttribute('color', eyeGeo.attributes.color.clone());
-    if (eyeGeo.index) eg.setIndex(eyeGeo.index.clone());
-    eg.computeVertexNormals();
-    g.add(new THREE.Mesh(eg, eyeMesh.material.clone()));
+  const add = (name, geo, mat) => {
+    if (!geo || !mat) return null;
+    const c = new THREE.BufferGeometry();
+    c.setAttribute('position', geo.attributes.position.clone());
+    if (geo.attributes.uv) c.setAttribute('uv', geo.attributes.uv.clone());
+    if (geo.attributes.color) c.setAttribute('color', geo.attributes.color.clone());
+    if (geo.index) c.setIndex(geo.index.clone());
+    // keep the demo's own normals: the head's are smoothed, and recomputing them
+    // re-facets the face (that is a different shading, not a different asset)
+    if (geo.attributes.normal) c.setAttribute('normal', geo.attributes.normal.clone());
+    else c.computeVertexNormals();
+    const m = new THREE.Mesh(c, mat.clone());
+    m.name = name;
+    g.add(m);
+    return m;
+  };
+  add('head', headGeo, headMesh.material);
+  if (eyeGeo) add('eyes', eyeGeo, eyeMesh.material);
+  if (BROW_CARDS && browMesh && browMesh.visible) add('brows', browMesh.geometry, browMesh.material);
+  if (lashMesh && lashMesh.visible) add('lashes', lashMesh.geometry, lashMesh.material);
+  for (const style in hairMeshes) {
+    const m = hairMeshes[style];
+    if (m && m.visible) add('hair-' + style, m.geometry, m.material);
   }
-  new GLTFExporter().parse(g, res => {
+  return g;
+}
+
+function exportBinary(cb) {
+  const g = exportGroup();
+  new GLTFExporter().parse(g, res => cb(res, g), err => { statusEl.textContent = 'export failed: ' + err; },
+    { binary: true, onlyVisible: true });
+}
+
+function doExport() {
+  exportBinary(res => {
     const blob = new Blob([res], { type: 'model/gltf-binary' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = 'character-' + (preset >= 0 ? M.presets[preset].id : 'custom') + '.glb';
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-  }, err => { statusEl.textContent = 'export failed: ' + err; },
-  { binary: true, onlyVisible: true });
+  });
 }
 
 // a handle for the headless check: it drives the page through these, not internals
@@ -1112,9 +1135,55 @@ window.__demo = {
     return { lo, hi, headN: headGeo.attributes.position.count, eyeN: eyeGeo.attributes.position.count };
   },
   showEye: v => { if (eyeMesh) eyeMesh.visible = v; },
+  pause: v => { window.__paused = v; },
+  // headless export: hand the GLB back as base64 plus what went into it
+  exportBase64: () => new Promise(res => exportBinary(buf => {
+    const b = new Uint8Array(buf);
+    let bin = '';
+    for (let i = 0; i < b.length; i += 0x8000) bin += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000));
+    const g = exportGroup();
+    res({
+      b64: btoa(bin), bytes: b.length,
+      meshes: g.children.map(m => ({
+        name: m.name, verts: m.geometry.attributes.position.count,
+        tris: (m.geometry.index ? m.geometry.index.count : 0) / 3,
+        map: !!m.material.map, alphaTest: m.material.alphaTest,
+        transparent: m.material.transparent, doubleSided: m.material.side === THREE.DoubleSide,
+        vertexColors: !!m.material.vertexColors,
+      })),
+    });
+  })),
+  // load the file we just wrote and render that, with the demo's own meshes off
+  loadExported: b64 => new Promise((res, rej) => {
+    const bin = atob(b64), b = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) b[i] = bin.charCodeAt(i);
+    new GLTFLoader().parse(b.buffer, '', gltf => {
+      const hidden = [];
+      scene.traverse(o => {
+        if (o.isMesh && o !== gltf.scene && !hidden.includes(o)) { if (o.visible) { o.visible = false; hidden.push(o); } }
+      });
+      gltf.scene.traverse(o => { if (o.isMesh) o.renderOrder = 2; });
+      scene.add(gltf.scene);
+      const out = [];
+      gltf.scene.traverse(o => {
+        if (!o.isMesh) return;
+        const m = o.material;
+        out.push({
+          name: o.name, verts: o.geometry.attributes.position.count,
+          tris: (o.geometry.index ? o.geometry.index.count : 0) / 3,
+          map: !!(m.map && m.map.image), alphaTest: m.alphaTest,
+          transparent: m.transparent, side: m.side, vertexColors: m.vertexColors,
+          mapSize: m.map && m.map.image ? [m.map.image.width, m.map.image.height] : null,
+        });
+      });
+      res({ hidden: hidden.length, meshes: out });
+    }, rej);
+  }),
 };
 
-function loop() { controls.update(); renderer.render(scene, camera); requestAnimationFrame(loop); }
+// a paused frame keeps the exporter from fighting the render loop for the GPU:
+// with software GL the export callback can otherwise wait out its whole budget
+function loop() { controls.update(); if (!window.__paused) renderer.render(scene, camera); requestAnimationFrame(loop); }
 resize(); loop();
 </script>
 </body>
