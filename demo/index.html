@@ -90,12 +90,17 @@ let headGeo, eyeGeo, headMesh, eyeMesh, lashMesh = null, cornea = [];
 // rig/tex.py), so a handful of curved planes per lid carry a whole row.
 let lashTex = null;
 let browTex = null, browMesh = null, browIdx = null;
-// The hair-card brow is off: at 0.18-0.22 it read as a smudge, darker it read
-// as a sticker. The vertex-shaded brow is the honest smaller thing.
-const BROW_CARDS = false;
+// One card per brow, one whole-brow texture per card (brow-sheet.png). The
+// earlier version repeated a small tile across many cards, and the tile's root
+// fade multiplied against the alpha test left gaps; a single authored brow has
+// no tiling, no seam and no repeated fade.
+const BROW_CARDS = true;
 function browMaterial() {
+  // blended, not alpha-tested: a brow is density, not a cut-out. With a test
+  // every pixel above the threshold is fully opaque, which is why the earlier
+  // version could only be a sticker or a smudge - the value was the only lever.
   return new THREE.MeshStandardMaterial({
-    map: browTex, alphaTest: 0.16, transparent: false,
+    map: browTex, transparent: true, depthWrite: false, alphaTest: 0.0,
     color: 0xffffff, roughness: 0.62, metalness: 0.0, side: THREE.DoubleSide,
   });
 }
@@ -154,80 +159,117 @@ function cardGeometry(centres) {
 }
 
 // ---- brows ----------------------------------------------------------------
-// Individual hairs from a generated tile on cards that follow the brow ridge,
-// not a filled shape. Denser and longer at the inner end, thinning to a tail at
-// the outer, hairs sweeping up and out along the ridge. The cards ride the
-// deformed head surface, so they follow the brow wherever the preset puts it.
-const BROW_SAMPLES = 16;
+// One card per brow, mapped 1:1 to one whole-brow texture, so the inner end,
+// the arch and the tail are authored rather than assembled from repeated
+// slices. Every grid vertex is conformed to the deformed head surface: it takes
+// a weighted average of the nearest vertices in the brow band and lifts along
+// their normal, so the card rides the ridge within a fraction of a millimetre
+// wherever the preset puts it.
+const BROW_NU = 32, BROW_NV = 10;
+// The card is built column by column from real head vertices, never by snapping
+// to whichever vertex is nearest a target point: a snap collapses a row onto one
+// vertex the moment the target leaves the band, which fans the grid into a
+// fold. Each row is an interpolation between the band vertices at its own
+// height along the across direction, so the card rides the surface.
 function browGeometry(centres, pos, nrm, seed) {
   const out = { pos: [], uv: [], idx: [] };
-  const rnd = (i) => {
-    const s = Math.sin((i + 1) * 12.9898 + seed * 78.233) * 43758.5453;
-    return s - Math.floor(s);
-  };
   for (let e = 0; e < 2; e++) {
     const c = centres[e];
     const sgn = c.cx < 0 ? -1 : 1;
-    const line = [];
-    for (let i = 0; i <= BROW_SAMPLES; i++) {
-      const s = i / BROW_SAMPLES;
-      // inner end above the inner corner, arch at about two thirds out, tail
-      // dropping below the outer corner
-      const bx = c.cx + sgn * (-0.95 + 3.55 * s);
-      const yIn = c.cy + 1.00, yPeak = c.cy + 1.62, yTail = c.cy + 0.72;
-      const by = s < 0.62
-        ? yIn + (yPeak - yIn) * Math.sin((s / 0.62) * Math.PI * 0.5)
-        : yPeak + (yTail - yPeak) * Math.sin(((s - 0.62) / 0.38) * Math.PI * 0.5);
-      // nearest head vertex in the brow band, front of the head
-      let best = -1, bd = 1e9;
-      for (let t = 0; t < browIdx.length; t++) {
-        const j = browIdx[t];
-        const dx = pos[j * 3] - bx, dy = pos[j * 3 + 1] - by;
-        const d = dx * dx + dy * dy;
-        if (d < bd) { bd = d; best = j; }
-      }
-      if (best < 0) continue;
-      line.push(new THREE.Vector3(pos[best * 3], pos[best * 3 + 1], pos[best * 3 + 2]));
+    const band = [];
+    for (let t = 0; t < browIdx.length; t++) {
+      const j = browIdx[t];
+      if (sgn < 0 ? pos[j * 3] < -0.4 : pos[j * 3] > 0.4) band.push(j);
     }
-    if (line.length < 2) continue;
-    for (let i = 0; i < line.length - 1; i++) {
-      const a = line[i], b = line[i + 1];
-      const mid = a.clone().add(b).multiplyScalar(0.5);
-      const t = b.clone().sub(a).normalize();
-      // surface normal at the card, from the head's own normals
-      let n = new THREE.Vector3(0, 0, 1);
-      for (let t2 = 0; t2 < browIdx.length; t2++) {
-        const j = browIdx[t2];
-        if (Math.abs(pos[j * 3] - mid.x) < 0.6 && Math.abs(pos[j * 3 + 1] - mid.y) < 0.6) {
-          n.set(nrm[j * 3], nrm[j * 3 + 1], nrm[j * 3 + 2]).normalize();
-          break;
+    const cols = [];
+    for (let i = 0; i <= BROW_NU; i++) {
+      const s = i / BROW_NU;
+      // the spine: inner end above the inner corner, arch at about two thirds
+      // out, tail dropping below the outer corner. Following the ridge crest
+      // instead was tried and put the card on the flatter forehead, where it
+      // foreshortens away to nothing; the eye centre is the stable anchor.
+      const bx = c.cx + sgn * (-0.92 + 3.05 * s);
+      const yIn = c.cy + 0.95, yPeak = c.cy + 1.28, yTail = c.cy + 0.84;
+      const by = s < 0.58
+        ? yIn + (yPeak - yIn) * Math.sin((s / 0.58) * Math.PI * 0.5)
+        : yPeak + (yTail - yPeak) * Math.sin(((s - 0.58) / 0.42) * Math.PI * 0.5);
+      let best = [];
+      for (let t = 0; t < band.length; t++) {
+        const j = band[t];
+        const dx = pos[j * 3] - bx, dy = pos[j * 3 + 1] - by;
+        const d2 = dx * dx + dy * dy;
+        if (d2 > 1.44) continue;                        // 1.2 cm
+        if (best.length < 10) { best.push([d2, j]); best.sort((a, b) => a[0] - b[0]); }
+        else if (d2 < best[9][0]) { best[9] = [d2, j]; best.sort((a, b) => a[0] - b[0]); }
+      }
+      if (!best.length) {
+        let bd = 1e9, bj = -1;
+        for (let t = 0; t < band.length; t++) {
+          const j = band[t];
+          const dx = pos[j * 3] - bx, dy = pos[j * 3 + 1] - by;
+          const d2 = dx * dx + dy * dy;
+          if (d2 < bd) { bd = d2; bj = j; }
         }
+        if (bj >= 0) best.push([bd, bj]);
       }
-      let up = new THREE.Vector3().crossVectors(t, n).normalize();
-      if (up.y < 0) up.negate();
-      const s = i / (line.length - 1);
-      const width = (0.70 - 0.28 * s) * (0.85 + 0.3 * rnd(i + e * 9));
-      const taperIn = Math.min(1, 0.45 + 1.9 * s);   // short at the inner end
-      const height = (1.10 - 0.50 * s) * taperIn * (0.85 + 0.3 * rnd(i + e * 9 + 4));
-      const root = mid.clone().add(n.clone().multiplyScalar(0.008));
-      const base = out.pos.length / 3;
-      const off = rnd(i + e * 3 + 7);
-      for (let k = 0; k <= 2; k++) {
-        const g = k / 2;
-        const p0 = root.clone()
-          .add(t.clone().multiplyScalar(-width * 0.5))
-          .add(up.clone().multiplyScalar(height * g))
-          .add(n.clone().multiplyScalar(0.02 * g * height));
-        const p1 = root.clone()
-          .add(t.clone().multiplyScalar(width * 0.5))
-          .add(up.clone().multiplyScalar(height * g))
-          .add(n.clone().multiplyScalar(0.02 * g * height));
-        out.pos.push(p0.x, p0.y, p0.z, p1.x, p1.y, p1.z);
-        out.uv.push(off, g, off + 0.50, g);
+      if (!best.length) continue;
+      const sig2 = 2 * 0.28 * 0.28;
+      let wx = 0, wy = 0, wz = 0, nx = 0, ny = 0, nz = 0, ws = 0;
+      for (let b = 0; b < best.length; b++) {
+        const j = best[b][1], w = Math.exp(-best[b][0] / sig2);
+        wx += pos[j * 3] * w; wy += pos[j * 3 + 1] * w; wz += pos[j * 3 + 2] * w;
+        nx += nrm[j * 3] * w; ny += nrm[j * 3 + 1] * w; nz += nrm[j * 3 + 2] * w;
+        ws += w;
       }
-      for (let k = 0; k < 2; k++) {
-        const a0 = base + k * 2, a1 = a0 + 1, b0 = a0 + 2, b1 = a0 + 3;
-        out.idx.push(a0, b0, a1, a1, b0, b1);
+      const nn = new THREE.Vector3(nx, ny, nz).normalize();
+      cols.push({ p: new THREE.Vector3(wx / ws, wy / ws, wz / ws), n: nn,
+                  near: best.map((b) => b[1]) });
+    }
+    if (cols.length < 2) continue;
+    const base = out.pos.length / 3;
+    for (let i = 0; i <= BROW_NU; i++) {
+      const s = i / BROW_NU;
+      const col = cols[Math.min(i, cols.length - 1)];
+      if (!col) continue;
+      const pm = cols[Math.max(0, i - 1)], pp = cols[Math.min(cols.length - 1, i + 1)];
+      const tan = new THREE.Vector3().subVectors(pp.p, pm.p).normalize();
+      const a = new THREE.Vector3().crossVectors(tan, col.n).normalize();
+      if (a.y < 0) a.negate();
+      const halfH = 0.90 - 0.20 * s;
+      // every band vertex in a box around this column, projected onto the
+      // across and along axes; each row interpolates between the vertices that
+      // actually sit at that height, so the card rides the ridge without the
+      // fold a nearest-point snap produces
+      const local = [];
+      for (let t = 0; t < band.length; t++) {
+        const j = band[t];
+        const dx = pos[j * 3] - col.p.x, dy = pos[j * 3 + 1] - col.p.y, dz = pos[j * 3 + 2] - col.p.z;
+        if (Math.abs(dx) > 1.2 || Math.abs(dy) > 1.2) continue;
+        local.push({ j, w: dx * a.x + dy * a.y + dz * a.z, t: dx * tan.x + dy * tan.y + dz * tan.z });
+      }
+      for (let k = 0; k <= BROW_NV; k++) {
+        const w = (k / BROW_NV - 0.5) * 2 * halfH;
+        let px = 0, py = 0, pz = 0, sw = 0;
+        if (local.length) {
+          const pick = local.slice()
+            .sort((p1, p2) => (Math.abs(p1.w - w) + 0.6 * Math.abs(p1.t)) -
+                              (Math.abs(p2.w - w) + 0.6 * Math.abs(p2.t)))
+            .slice(0, 4);
+          for (const q of pick) {
+            const wgt = 1 / (1 + 5 * Math.abs(q.w - w) + 2 * Math.abs(q.t));
+            px += pos[q.j * 3] * wgt; py += pos[q.j * 3 + 1] * wgt; pz += pos[q.j * 3 + 2] * wgt;
+            sw += wgt;
+          }
+        }
+        if (!sw) { px = col.p.x; py = col.p.y; pz = col.p.z; sw = 1; }
+        out.pos.push(px / sw + col.n.x * 0.008, py / sw + col.n.y * 0.008, pz / sw + col.n.z * 0.008);
+        out.uv.push(s, k / BROW_NV);
+      }
+    }
+    for (let i = 0; i < BROW_NU; i++) {
+      for (let k = 0; k < BROW_NV; k++) {
+        const a0 = base + i * (BROW_NV + 1) + k, b0 = a0 + BROW_NV + 1;
+        out.idx.push(a0, b0, a0 + 1, a0 + 1, b0, b0 + 1);
       }
     }
   }
@@ -460,7 +502,7 @@ Promise.all([
   }
 
   scene.add(gltf.scene);
-  browTex = new THREE.TextureLoader().load('brow-atlas.png');
+  browTex = new THREE.TextureLoader().load('brow-sheet.png');
   browTex.anisotropy = 4;
   // no mipmaps: averaging a hair tile down to a mip level and then alpha-testing
   // it deletes most of the hairs, which is what made the lashes read as ticks
@@ -668,7 +710,9 @@ function apply() {
           m3 = MASKS[i * 6 + 3] / 255, m4 = MASKS[i * 6 + 4] / 255, m5 = MASKS[i * 6 + 5] / 255;
     let shade = m4 * (1 - aAge) + m5 * aAge;
     // the cards carry the hairs; the vertex shade is only the soft base under them
-    const ab = Math.min(1, m0 * browLow + m1 * browHigh) * 1.0;
+    // with the card on, the vertex shading is only the shadow under the hairs;
+    // at full strength the two read as two brows, one above the other
+    const ab = Math.min(1, m0 * browLow + m1 * browHigh) * (BROW_CARDS ? 0.34 : 1.0);
     // the same multiplicative shift is a much bigger jump in chroma on dark skin,
     // so the vermilion carries less far as the skin darkens
     const al = m2 * lipAlpha * (0.55 + 0.45 * shade);
